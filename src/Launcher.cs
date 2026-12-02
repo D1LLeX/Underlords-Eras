@@ -329,7 +329,7 @@ namespace UnderlordsEras
 
     public static class Updater
     {
-        public const string CurrentVersion = "1.0.0";
+        public const string CurrentVersion = "1.0.1";
         public const string Repo = "D1LLeX/Underlords-Eras";     // public repo that holds the launcher releases
         public const string ZipName = "Underlords-Eras.zip";       // release asset name
 

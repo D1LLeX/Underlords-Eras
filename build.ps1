@@ -31,6 +31,10 @@ Set-Content -Path (Join-Path $dist 'tools\DepotDownloader-SOURCE.txt') -Encoding
 DepotDownloader 3.4.0 by SteamRE, GPL-2.0. Unmodified. Source code: https://github.com/SteamRE/DepotDownloader
 '@
 Copy-Item (Join-Path $here 'Read me first.html') $dist -Force
+# for the Steam-only way on PCs where Smart App Control blocks the launcher (see the guide)
+$sac = Join-Path $dist 'Smart App Control'
+New-Item -ItemType Directory -Force $sac | Out-Null
+[IO.File]::WriteAllText((Join-Path $sac 'steam_appid.txt'), '1046930')
 Write-Host "Built: $dist"
 
 if ($Zip) {

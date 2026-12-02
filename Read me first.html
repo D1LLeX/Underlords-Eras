@@ -24,6 +24,15 @@
   a { color:var(--gold); }
   dt { font-weight:700; margin-top:12px; }
   dd { margin:2px 0 0 0; color:var(--dim); }
+  .warn { border:2px solid #ff8a80; border-radius:8px; padding:10px 14px; margin:10px 0; background:#2c1a1e; }
+  .warn b:first-child { color:#ff8a80; }
+  table { border-collapse:collapse; width:100%; margin:8px 0; font-size:14px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid #3a3144; vertical-align:top; }
+  th { color:var(--gold); }
+  code { background:#0e0b12; border-radius:4px; padding:1px 6px; font-family:Consolas, monospace; font-size:13.5px; user-select:all; }
+  .cmd { display:flex; gap:6px; align-items:center; margin:3px 0; }
+  .cmd code { flex:1; overflow-x:auto; white-space:nowrap; }
+  button.copy { background:var(--gold); color:#000; border:0; border-radius:4px; padding:3px 10px; font-weight:700; cursor:pointer; }
 </style>
 </head>
 <body>
@@ -44,6 +53,7 @@
   <li><b>Unzip the whole folder</b> somewhere you'll find it again, for example your Desktop or Documents. Right-click the zip file &rarr; <b>Extract All</b> &rarr; <b>Extract</b>. Don't run it from inside the zip.</li>
   <li>Open the folder and double-click <b>Underlords Eras</b>.
     <div class="box">If Windows shows a blue box saying <b>"Windows protected your PC"</b>: click <b>More info</b>, then <b>Run anyway</b>. This appears because the launcher was made by a friend, not a big company. It only appears the first time.</div>
+    <div class="box">If instead the message mentions <b>Smart App Control</b> and has no way to continue, the launcher can't run on this PC. Use <a href="#sac">the Steam-only way below</a> instead.</div>
   </li>
   <li>Pick an era and click <span class="gold-btn">INSTALL</span>. The first time, a window shows a <b>QR code</b>:
     <ul>
@@ -97,6 +107,72 @@
   <dt>Still stuck?</dt>
   <dd>Ask the friend who sent you this. Each era keeps a log file in its folder at <code>game\dac\console.log</code>, and the launcher keeps its own in <code>%LOCALAPPDATA%\Underlords Eras</code>; both help find the problem.</dd>
 </dl>
+
+<h2 id="sac">If Smart App Control blocks the launcher</h2>
+<p>Some Windows 11 PCs have <b>Smart App Control</b> switched on. It blocks every program that isn't digitally signed by a company, with no way to continue. The launcher isn't signed (signing costs money every year), so on these PCs it can't run. The old game versions themselves are signed by Valve, so you can still play them by letting <b>Steam</b> download them and starting them yourself. It takes more clicks, but it works without the launcher.</p>
+<p>To check whether it's on: Start menu &rarr; <b>Windows Security</b> &rarr; <b>App &amp; browser control</b> &rarr; <b>Smart App Control settings</b>.</p>
+
+<h3>Play an era using Steam only</h3>
+<p>Do this once per era. You need about 3 to 6 GB free on the drive where Steam is installed while it downloads.</p>
+<ol class="steps">
+  <li><b>Open Steam's console.</b> With Steam running, <a href="steam://open/console">click here</a>. If nothing happens: press <b>Windows key + R</b>, type <code>steam://open/console</code> and press Enter. A <b>Console</b> tab opens in Steam with a text box at the bottom.</li>
+  <li><b>Download the era.</b> Find your era in the table below. Copy its <b>first</b> command (the Copy button), paste it into the Steam console box and press <b>Enter</b>. Steam shows nothing for a while: it's downloading. When it's done, it prints a line starting with <b>Depot download complete</b> and the folder it saved to. Then do the same with the <b>second</b> command.
+    <div class="box">Era A also has a <b>third</b> command. Leave it for step 5.</div>
+  </li>
+  <li><b>Make a folder for the era</b>, for example <code>Documents\Underlords Eras\A</code> (use the era's letter).</li>
+  <li><b>Move the files there.</b> Press <b>Windows key + R</b>, paste this and press Enter:
+    <div class="cmd"><code id="contentdir">C:\Program Files (x86)\Steam\steamapps\content\app_1046930</code><button class="copy" data-target="contentdir">Copy</button></div>
+    (If Steam is installed somewhere else, use the folder the console printed in step 2, one level up.) You'll see two folders, <b>depot_1046931</b> and <b>depot_1046932</b>. Open each one, select everything inside (<b>Ctrl + A</b>), <b>copy</b> it (<b>Ctrl + C</b>), and <b>paste</b> it (<b>Ctrl + V</b>) into your era folder. When Windows asks about the folder <b>game</b> already existing, choose to <b>merge</b> / <b>replace</b>. Afterwards your era folder contains one folder called <b>game</b>. You can then delete the <b>app_1046930</b> folder to free space.</li>
+  <li><b>Add the Steam file.</b> In this Underlords Eras folder there's a folder called <b>Smart App Control</b> with a file <b>steam_appid.txt</b>. Copy it into your era folder's <code>game\bin\win64</code> folder (next to <b>underlords.exe</b>). Without it, the normal game starts instead.
+    <div class="box"><b>Era A only:</b> now run its <b>third</b> command in the Steam console. When it's done, open <code>depot_1046932\game\bin\win64</code> in the content folder from step 4, copy only <b>steamnetworkingsockets.dll</b> into your era A folder's <code>game\bin\win64</code>, and replace the existing file. Without this, era A closes by itself a few seconds after the menu.</div>
+  </li>
+  <li><b>Make a shortcut that starts it offline.</b> In your era folder, open <code>game\bin\win64</code>, right-click <b>underlords.exe</b> &rarr; <b>Show more options</b> &rarr; <b>Send to</b> &rarr; <b>Desktop (create shortcut)</b>. On the desktop, right-click the new shortcut &rarr; <b>Properties</b>. In <b>Target</b>, click at the very end (after the closing quote mark), type a space and then <code>-dac_offline</code>, so it ends like <code>underlords.exe" -dac_offline</code>. Click <b>OK</b>. Rename the shortcut, e.g. <b>Underlords Era A</b>.</li>
+  <li><b>Play:</b> make sure Steam is running, double-click your shortcut, then <b>Play &rarr; Standard &rarr; Bot match</b> with a normal difficulty (not "Hardcore (XP)").</li>
+</ol>
+
+<table>
+  <tr><th>Era</th><th>Steam console commands (in this order)</th></tr>
+  <tr><td><b>A</b> Launch</td><td>
+    <div class="cmd"><code id="a1">download_depot 1046930 1046932 6751642830667845540</code><button class="copy" data-target="a1">Copy</button></div>
+    <div class="cmd"><code id="a2">download_depot 1046930 1046931 6559561588163025132</code><button class="copy" data-target="a2">Copy</button></div>
+    <div class="cmd"><code id="a3">download_depot 1046930 1046932 6984120033699658419</code><button class="copy" data-target="a3">Copy</button></div>
+    <small>The third one is the networking fix for step 5.</small></td></tr>
+  <tr><td><b>B</b> Alliance Rework</td><td>
+    <div class="cmd"><code id="b1">download_depot 1046930 1046932 6984120033699658419</code><button class="copy" data-target="b1">Copy</button></div>
+    <div class="cmd"><code id="b2">download_depot 1046930 1046931 1236207942644507567</code><button class="copy" data-target="b2">Copy</button></div></td></tr>
+  <tr><td><b>C</b> Big Update</td><td>
+    <div class="cmd"><code id="c1">download_depot 1046930 1046932 357220349588640394</code><button class="copy" data-target="c1">Copy</button></div>
+    <div class="cmd"><code id="c2">download_depot 1046930 1046931 5263265719703103772</code><button class="copy" data-target="c2">Copy</button></div></td></tr>
+  <tr><td><b>D</b> Spirit Brothers</td><td>
+    <div class="cmd"><code id="d1">download_depot 1046930 1046932 9091311481901982252</code><button class="copy" data-target="d1">Copy</button></div>
+    <div class="cmd"><code id="d2">download_depot 1046930 1046931 7254468734665276844</code><button class="copy" data-target="d2">Copy</button></div></td></tr>
+  <tr><td><b>S1</b> Season 1 Beta</td><td>
+    <div class="cmd"><code id="s1">download_depot 1046930 1046932 7810521746406809525</code><button class="copy" data-target="s1">Copy</button></div>
+    <div class="cmd"><code id="s2">download_depot 1046930 1046931 3977300640610964397</code><button class="copy" data-target="s2">Copy</button></div></td></tr>
+  <tr><td><b>E</b> Season 1</td><td>
+    <div class="cmd"><code id="e1">download_depot 1046930 1046932 8850055381257164957</code><button class="copy" data-target="e1">Copy</button></div>
+    <div class="cmd"><code id="e2">download_depot 1046930 1046931 8466122932224181991</code><button class="copy" data-target="e2">Copy</button></div></td></tr>
+  <tr><td><b>F</b> Final</td><td>Nothing to download: it's your normal Dota Underlords in Steam.</td></tr>
+</table>
+<p>Good to know: Smart App Control checks every file the game loads. Season 1 (E) uses exactly the same files as today's game, so it should run. For the 2019 eras, a few video files are older versions. If Windows blocks one of them when you start an era, that era can't run with Smart App Control on.</p>
+
+<h3>Turning Smart App Control off (not recommended)</h3>
+<div class="warn"><b>Read this first.</b> Turning Smart App Control off is <b>permanent</b>: Windows can't switch it back on unless you <b>reset or reinstall Windows</b>. It also removes a layer of protection against harmful programs, which is there for good reason. Only do this if you understand that trade-off and are comfortable with it. The Steam-only way above works without it.</div>
+<p>If you still decide to: Start menu &rarr; <b>Windows Security</b> &rarr; <b>App &amp; browser control</b> &rarr; <b>Smart App Control settings</b> &rarr; <b>Off</b>. The launcher then runs, with the usual "Windows protected your PC" &rarr; More info &rarr; Run anyway the first time.</p>
 </main>
+<script>
+  // Copy buttons: copy the command next to the button.
+  document.querySelectorAll('button.copy').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var text = document.getElementById(b.getAttribute('data-target')).textContent;
+      function done() { var t = b.textContent; b.textContent = 'Copied'; setTimeout(function () { b.textContent = t; }, 1500); }
+      function fallback() {
+        var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta);
+        ta.select(); try { document.execCommand('copy'); done(); } catch (e) {} document.body.removeChild(ta);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+    });
+  });
+</script>
 </body>
 </html>

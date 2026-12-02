@@ -26,6 +26,10 @@ A launcher for **Dota Underlords** that lets you play the game as it was at diff
 
 Windows 10 or 11, Steam, Dota Underlords in your Steam library, and the Steam app on your phone for the one-time sign-in.
 
+## Smart App Control
+
+On Windows 11 PCs with **Smart App Control** on, the launcher is blocked, because it isn't code-signed. The old game builds are signed by Valve, so they can still be played without the launcher: Steam's own console downloads them (`download_depot`), and a desktop shortcut starts them offline. **Read me first.html** has the step-by-step commands for every era, and a warning about turning Smart App Control off, which can't be undone without resetting Windows.
+
 ## Building
 
 `src\Launcher.cs` is a single-file WPF program for .NET Framework 4.8, compiled with the C# compiler that ships with Windows (`build.ps1`).
