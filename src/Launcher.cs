@@ -367,7 +367,7 @@ namespace UnderlordsEras
 
     public static class Updater
     {
-        public const string CurrentVersion = "1.3.0";
+        public const string CurrentVersion = "1.4.0";
         public const string Repo = "D1LLeX/Underlords-Eras";     // public repo that holds the launcher releases
         public const string ZipName = "Underlords-Eras.zip";       // release asset name
 
@@ -1527,6 +1527,13 @@ namespace UnderlordsEras
         public void Play(Era e)
         {
             if (!ReadyToPlay()) return;
+            // a LAN host's patch left on this era's copy would leave empty friend seats in a solo bot match
+            if (Lan.Patched && HeroBuilder.Available)
+            {
+                Cursor = System.Windows.Input.Cursors.Wait;
+                Lan.Restore(null);
+                Cursor = null;
+            }
             var exe = Builds.ExeOf(e);
             try
             {

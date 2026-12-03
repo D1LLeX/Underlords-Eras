@@ -138,7 +138,33 @@ namespace UnderlordsEras
             return s;
         }
 
-        // Remembered while the host's server.dll is patched, so a launcher closed mid-game still puts it back later.
+        // Eras with a LAN profile in tools\lan_patch.py (F = the Steam install; others = the launcher's era copies).
+        public static readonly string[] SupportedEras = { "F", "E", "BETA", "D", "C", "B", "A" };
+
+        public static Era EraById(string id) { return Eras.All.FirstOrDefault(e => e.Id == id); }
+
+        // The eras this PC can play over LAN: F (if Underlords is installed) and installed supported old eras.
+        public static List<Era> AvailableEras()
+        {
+            var res = new List<Era>();
+            foreach (var id in SupportedEras)
+            {
+                var e = EraById(id);
+                if (e == null) continue;
+                if (e.IsFinal ? Steam.UnderlordsInstall() != null : Builds.Installed(e)) res.Add(e);
+            }
+            return res;
+        }
+
+        public static string GameFolder(Era e) { return e.IsFinal ? Steam.UnderlordsInstall() : Builds.FolderOf(e); }
+        public static string ServerDll(Era e) { return Path.Combine(GameFolder(e), @"game\dac\bin\win64\server.dll"); }
+
+        // The server.dll patched for the host (remembered, so a launcher closed mid-game still puts it back later).
+        public static string PatchedDll
+        {
+            get { return Settings.Get("LanPatchedDll", null); }
+            set { Settings.Set("LanPatchedDll", value ?? ""); }
+        }
         public static bool Patched
         {
             get { return Settings.Get("LanPatched", "0") == "1"; }
@@ -154,16 +180,21 @@ namespace UnderlordsEras
         // Puts the original server.dll back (the game must be closed). Returns the tool's exit code.
         public static int Restore(Action<string> onLine)
         {
-            var code = HeroBuilder.RunInTools(PatchTool, new[] { "restore" }, onLine);
-            if (code == 0) Patched = false;
+            var dll = PatchedDll;
+            var args = string.IsNullOrEmpty(dll) ? new[] { "restore" } : new[] { "restore", "--dll", dll };
+            var code = HeroBuilder.RunInTools(PatchTool, args, onLine);
+            if (code == 0) { Patched = false; PatchedDll = null; }
             return code;
         }
 
-        public static string BuildLabel()
+        // What a player must have to join: the era, and for era F which build (normal or a Hero Builder build).
+        public static string BuildLabel(Era e)
         {
+            if (!e.IsFinal) return "era " + e.Letter + " (" + e.Title + ")";
             var cb = HeroBuilder.Installed();
             return cb == null ? "normal game (era F)" : "custom build “" + cb.Name + "”";
         }
+        public static string BuildLabel() { return BuildLabel(EraById("F")); }
 
         // This PC's IPv4 addresses on the local network.
         public static List<string> MyAddresses()
@@ -186,11 +217,17 @@ namespace UnderlordsEras
             return res;
         }
 
-        // Starts the final game through Steam, offline, with VConsole on.
-        public static void LaunchGame(string extra)
+        // Starts the game offline with VConsole on: era F through Steam, old eras from the launcher's own copy.
+        public static void LaunchGame(Era e, string extra)
         {
-            var args = "-applaunch " + Eras.App + " -dac_offline -vconsole -vconport " + VConPort + " " + extra;
-            Process.Start(new ProcessStartInfo(Path.Combine(Steam.SteamPath(), "steam.exe"), args) { UseShellExecute = false });
+            var args = "-dac_offline -vconsole -vconport " + VConPort + " " + extra;
+            if (e.IsFinal)
+            {
+                Process.Start(new ProcessStartInfo(Path.Combine(Steam.SteamPath(), "steam.exe"), "-applaunch " + Eras.App + " " + args) { UseShellExecute = false });
+                return;
+            }
+            var exe = Builds.ExeOf(e);
+            Process.Start(new ProcessStartInfo(exe, args) { WorkingDirectory = Path.GetDirectoryName(exe), UseShellExecute = false });
         }
 
         // Waits for the game's VConsole (up to `seconds`).
@@ -243,16 +280,17 @@ namespace UnderlordsEras
         public const string Warning =
             "LAN play lets friends on the same network play one match together, with bots in the other seats.\n\n" +
             "• The host's game files are changed for the match (server.dll, client.dll) and put back when the host's game closes. " +
-            "Friends' games are not changed.\n" +
-            "• It runs everyone's game offline (no Valve servers), and it's for the final game (era F) only. " +
-            "Everyone needs the same game: the normal game, or the same Hero Builder build.\n" +
+            "Friends' era F games are not changed.\n" +
+            "• It runs everyone's game offline (no Valve servers). The host picks the era: the final game (F) or an old era " +
+            "that everyone has installed in the launcher (any of A to E, or the S1 beta). For era F everyone needs the same game: the normal game, " +
+            "or the same Hero Builder build. Old eras' own copies also get a small networking change on every PC.\n" +
             "• Valve's Steam Subscriber Agreement may not allow hosting network play yourself, so you use it at your own risk.\n" +
             "• Windows may ask to allow Underlords Eras and Dota Underlords on private networks: allow it.";
     }
 
     // ------------------------------------------------------------------ the host's lobby (launcher side)
-    // TCP lines:  joiner -> host  HELLO name|build|version      READY
-    //             host -> joiner  WELCOME name|build  |  NO reason  |  LAUNCH  |  GO  |  BYE
+    // TCP lines:  joiner -> host  HELLO name|eraF build|version|account|eras      READY
+    //             host -> joiner  WELCOME name|era|label  |  NO reason  |  LAUNCH  |  GO  |  BYE
     public class LanLobby : IDisposable
     {
         public class Guest { public TcpClient Tcp; public StreamWriter W; public string Name, Address, Build; public uint Account; public bool Ready; }
@@ -264,10 +302,12 @@ namespace UnderlordsEras
         public event Action<string> Log;
         public bool Started;     // the host pressed START: no new guests
         public int Seats { get { lock (Guests) return Guests.Count; } }
+        public readonly Era Era; // the era being played
         volatile bool closed;
 
-        public LanLobby()
+        public LanLobby(Era era)
         {
+            Era = era;
             tcp = new TcpListener(IPAddress.Any, Lan.LobbyPort);
             tcp.Start();
             udp = new UdpClient(new IPEndPoint(IPAddress.Any, Lan.LobbyPort)) { EnableBroadcast = true };
@@ -287,7 +327,7 @@ namespace UnderlordsEras
                     IPEndPoint from = null;
                     var data = udp.Receive(ref from);
                     if (Encoding.ASCII.GetString(data) != "UELAN?" || Started) continue;
-                    var reply = Encoding.UTF8.GetBytes("UELAN!|" + Lan.MyName + "|" + Lan.BuildLabel().Replace("|", "/") + "|7|" + Seats);
+                    var reply = Encoding.UTF8.GetBytes("UELAN!|" + Lan.MyName + "|" + Lan.BuildLabel(Era).Replace("|", "/") + "|7|" + Seats);
                     udp.Send(reply, reply.Length, from);
                 }
                 catch { if (closed) return; }
@@ -314,12 +354,20 @@ namespace UnderlordsEras
                 var w = new StreamWriter(s, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
                 var hello = r.ReadLine();
                 if (hello == null || !hello.StartsWith("HELLO ")) { c.Close(); return; }
+                // HELLO name|era F build label|launcher version|Steam account|eras this PC can play (comma list)
                 var p = hello.Substring(6).Split('|');
                 var build = p.Length > 1 ? p[1] : "?";
+                var theirEras = p.Length > 4 ? p[4].Split(',') : new[] { "F" };
                 if (Started) { w.WriteLine("NO The match has already started."); c.Close(); return; }
-                if (build != Lan.BuildLabel().Replace("|", "/"))
+                if (!theirEras.Contains(Era.Id))
                 {
-                    w.WriteLine("NO The host plays the " + Lan.BuildLabel() + "; you have the " + build + ". Everyone needs the same.");
+                    w.WriteLine("NO The host plays " + Lan.BuildLabel(Era) + ", which isn't installed in your launcher. Install it, then join again.");
+                    Say(p[0] + " tried to join but doesn't have " + Lan.BuildLabel(Era) + ".");
+                    c.Close(); return;
+                }
+                if (Era.IsFinal && build != Lan.BuildLabel(Era).Replace("|", "/"))
+                {
+                    w.WriteLine("NO The host plays the " + Lan.BuildLabel(Era) + "; you have the " + build + ". Everyone needs the same.");
                     Say(p[0] + " tried to join with a different game (" + build + ").");
                     c.Close(); return;
                 }
@@ -331,7 +379,7 @@ namespace UnderlordsEras
                     g = new Guest { Tcp = c, W = w, Name = Lan.Clean(p[0]), Build = build, Account = acct, Address = ((IPEndPoint)c.Client.RemoteEndPoint).Address.ToString() };
                     Guests.Add(g);
                 }
-                w.WriteLine("WELCOME " + Lan.MyName + "|" + Lan.BuildLabel());
+                w.WriteLine("WELCOME " + Lan.MyName + "|" + Era.Id + "|" + Lan.BuildLabel(Era));
                 Say(g.Name + " (" + g.Address + ") joined the lobby.");
                 Fire();
                 string line;
@@ -385,6 +433,8 @@ namespace UnderlordsEras
             nameBox.Text = n;
         }
         readonly Button hostButton, startButton, findButton, joinButton, leaveButton;
+        ComboBox eraBox;
+        Era SelectedEra { get { var it = eraBox.SelectedItem as ComboBoxItem; return it == null ? null : it.Tag as Era; } }
         LanLobby lobby;
         CancellationTokenSource cts;
         VCon vcon;
@@ -402,7 +452,7 @@ namespace UnderlordsEras
             head.Children.Add(new TextBlock { Text = "LAN PLAY", FontFamily = Look.Headline, FontSize = 36, Foreground = Look.Gold });
             head.Children.Add(new TextBlock
             {
-                Text = "Play one match with friends on the same network. One PC hosts; the others join. Empty seats get bots. Final game (era F) only.",
+                Text = "Play one match with friends on the same network. One PC hosts; the others join. Empty seats get bots. Any era: the host picks it.",
                 FontFamily = Look.Body, FontSize = 14, Foreground = Look.Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 12),
             });
             state = new TextBlock { FontFamily = Look.Body, FontSize = 15, Foreground = Look.Text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) };
@@ -424,7 +474,13 @@ namespace UnderlordsEras
             cols.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(18) });
             cols.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-            hostPanel = Section("HOST", "Your PC runs the match. Press HOST, wait for your friends to join, then START.");
+            hostPanel = Section("HOST", "Your PC runs the match. Pick the era, press HOST, wait for your friends to join, then START.");
+            eraBox = new ComboBox { FontFamily = Look.Body, FontSize = 14, Margin = new Thickness(0, 0, 0, 10), MinWidth = 220, HorizontalAlignment = HorizontalAlignment.Left };
+            foreach (var era in Lan.AvailableEras())
+                eraBox.Items.Add(new ComboBoxItem { Content = "Era " + era.Letter + ": " + era.Title + (era.IsFinal ? " (your Steam game)" : ""), Tag = era });
+            if (eraBox.Items.Count > 0) eraBox.SelectedIndex = 0;
+            eraBox.ToolTip = "Old eras need to be installed in the launcher on every PC. Every era can be played over LAN.";
+            hostPanel.Children.Add(eraBox);
             var hb = new WrapPanel();
             hostButton = Look.MakeButton("HOST", true); hostButton.Click += (s, e) => HostClicked(); hb.Children.Add(hostButton);
             startButton = Look.MakeButton("START", true); startButton.Click += (s, e) => StartClicked(); startButton.Visibility = Visibility.Collapsed; hb.Children.Add(startButton);
@@ -535,12 +591,15 @@ namespace UnderlordsEras
         {
             SaveName();
             if (!CommonChecks()) return;
-            try { lobby = new LanLobby(); }
+            var era = SelectedEra;
+            if (era == null) { GameDialog.Ask(this, "No era", "Pick the era to play.", null, "OK"); return; }
+            try { lobby = new LanLobby(era); }
             catch (Exception ex) { GameDialog.Ask(this, "Can't host", "The lobby couldn't start (port " + Lan.LobbyPort + " is in use?): " + ex.Message, GameDialog.WarningBrush, "OK"); return; }
             lobby.Log += Log;
             lobby.Changed += Refresh;
             hosting = true;
-            Log("Hosting. Friends can find this PC with FIND GAMES, or join " + string.Join(" or ", Lan.MyAddresses().ToArray()) + ".");
+            eraBox.IsEnabled = false;
+            Log("Hosting " + Lan.BuildLabel(era) + ". Friends can find this PC with FIND GAMES, or join " + string.Join(" or ", Lan.MyAddresses().ToArray()) + ".");
             Refresh();
         }
 
@@ -554,10 +613,18 @@ namespace UnderlordsEras
             SetState("Preparing your game for " + seats + " friend" + (seats == 1 ? "" : "s") + "...");
             var output = new StringBuilder();
             // seat k (1..N) = friend k: their Steam account (the game matches them by it) and name
-            var args = new List<string> { "apply", "--seats", seats.ToString(), "--host-name", Lan.MyName };
+            var era = lobby.Era;
+            var dll = Lan.ServerDll(era);
+            var args = new List<string> { "apply", "--dll", dll, "--seats", seats.ToString(), "--host-name", Lan.MyName };
             lock (lobby.Guests)
                 foreach (var g in lobby.Guests)
-                    if (g.Account != 0) { args.Add("--name"); args.Add(g.Account + "=" + g.Name); }
+                {
+                    if (g.Account == 0) continue;
+                    args.Add("--name"); args.Add(g.Account + "=" + g.Name);
+                    // old eras' networking can't sign friends in to Steam: the host knows them by IP address
+                    IPAddress ga;
+                    if (IPAddress.TryParse(g.Address, out ga) && ga.AddressFamily == AddressFamily.InterNetwork) { args.Add("--ip"); args.Add(g.Account + "=" + g.Address); }
+                }
             var code = await Task.Run(() => HeroBuilder.RunInTools(Lan.PatchTool, args.ToArray(), l => { lock (output) output.AppendLine(l); Log(l); }));
             if (code != 0)
             {
@@ -565,13 +632,14 @@ namespace UnderlordsEras
                 StopAll(true); return;
             }
             patched = true;
+            Lan.PatchedDll = dll;
             Lan.Patched = true;
             lobby.SendAll("LAUNCH");
             Log("Starting Dota Underlords...");
             SetState("Starting your game. Your friends' games are starting too.");
             cts = new CancellationTokenSource();
             var ct = cts.Token;
-            try { Lan.LaunchGame("-insecure -port " + Lan.GamePort + " +map \"<empty>\""); }
+            try { Lan.LaunchGame(era, "-insecure -port " + Lan.GamePort + " +map \"<empty>\""); }
             catch (Exception ex) { GameDialog.Ask(this, "Can't start the game", ex.Message, GameDialog.WarningBrush, "OK"); StopAll(true); return; }
             await Task.Run(() => HostRun(ct));
         }
@@ -652,15 +720,25 @@ namespace UnderlordsEras
                 var s = c.GetStream();
                 var r = new StreamReader(s, new UTF8Encoding(false));
                 var w = new StreamWriter(s, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
-                w.WriteLine("HELLO " + Lan.MyName + "|" + Lan.BuildLabel().Replace("|", "/") + "|" + Updater.CurrentVersion + "|" + Steam.ActiveAccount());
+                var mine = string.Join(",", Lan.AvailableEras().Select(x => x.Id).ToArray());
+                w.WriteLine("HELLO " + Lan.MyName + "|" + Lan.BuildLabel().Replace("|", "/") + "|" + Updater.CurrentVersion + "|" + Steam.ActiveAccount() + "|" + mine);
                 var reply = r.ReadLine();
                 if (reply == null || !reply.StartsWith("WELCOME"))
                 {
                     var why = reply != null && reply.StartsWith("NO ") ? reply.Substring(3) : "The host didn't answer.";
                     Log("Can't join: " + why); SetState("Can't join: " + why); return;
                 }
-                var hostName = reply.Substring(8).Split('|')[0];
-                Log("In " + hostName + "'s lobby. Waiting for them to press START...");
+                var wp = reply.Substring(8).Split('|');
+                var hostName = wp[0];
+                var era = Lan.EraById(wp.Length > 1 ? wp[1] : "F") ?? Lan.EraById("F");
+                if (!era.IsFinal)
+                {
+                    // old eras: this PC's copy needs the small networking change too (see tools\lan_patch.py)
+                    var outp = new StringBuilder();
+                    var fc = HeroBuilder.RunInTools(Lan.PatchTool, new[] { "friend", "--dll", Lan.ServerDll(era) }, l => { lock (outp) outp.AppendLine(l); });
+                    if (fc != 0) { Log("Your copy of " + Lan.BuildLabel(era) + " couldn't be prepared: " + outp); SetState("Can't join: your era copy couldn't be prepared."); return; }
+                }
+                Log("In " + hostName + "'s lobby (" + Lan.BuildLabel(era) + "). Waiting for them to press START...");
                 SetState("In " + hostName + "'s lobby. Waiting for the host to press START.");
                 ct.Register(() => { try { c.Close(); } catch { } });
 
@@ -671,7 +749,7 @@ namespace UnderlordsEras
 
                 Log("The host pressed START. Starting Dota Underlords...");
                 SetState("Starting your game...");
-                Dispatcher.Invoke(new Action(() => Lan.LaunchGame("-port 27016")));
+                Lan.LaunchGame(era, "-port 27016");
                 vcon = Lan.WaitForVCon(180, ct);
                 if (vcon == null) { Log("The game didn't open its console."); SetState("The game didn't start properly."); return; }
                 var menuReady = new ManualResetEventSlim();
@@ -722,6 +800,7 @@ namespace UnderlordsEras
             if (lobby != null) { lobby.Dispose(); lobby = null; }
             var wasHosting = hosting;
             hosting = false; joining = false;
+            Dispatcher.BeginInvoke(new Action(() => eraBox.IsEnabled = true));
             if (wasHosting && patched) RestoreLater(keepWindow);
             if (keepWindow) Refresh();
         }
