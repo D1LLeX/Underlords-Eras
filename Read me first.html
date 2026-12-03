@@ -84,10 +84,44 @@
   <li>You install each era only once. After that it's just <span class="gold-btn">PLAY</span>.</li>
   <li><span class="fake-btn">REMOVE</span> deletes an era from your PC to free space. You can install it again any time.</li>
   <li><span class="fake-btn">INSTALL FOLDER</span> (bottom of the window) chooses where eras are stored, e.g. a bigger drive.</li>
-  <li>The launcher checks for a new version each time it opens. If there is one, a bar at the top offers <span class="gold-btn">UPDATE</span>: click it and the launcher updates and restarts by itself. <span class="fake-btn">CHECK FOR UPDATES</span> checks again any time.</li>
+  <li>The launcher checks for a new version each time it opens, but never installs one by itself. If there is one, a gold <b>UPDATES AVAILABLE</b> ribbon appears in the top-right corner: click it, then <span class="gold-btn">INSTALL UPDATE</span>, and the launcher updates and restarts by itself. <span class="fake-btn">CHECK FOR UPDATES</span> checks again any time.</li>
+  <li>The launcher has no title bar: drag it by the top area, resize it from its edges, and close it with the red <span class="fake-btn">CLOSE</span> button. Double-clicking the top area makes it full screen and back.</li>
   <li>Your game settings and key bindings are shared between all eras through Steam Cloud. If one changes them, set them again in the other.</li>
   <li>Your password is never typed into the launcher. The phone approval lets the download tool sign in; it remembers that sign-in on this PC only.</li>
   <li>Downloads come straight from Steam. The launcher itself contains no game files.</li>
+</ul>
+
+<h2 id="herobuilder">Hero Builder (advanced features)</h2>
+<p>Make your own version of the game: switch heroes in or out, change their tier, cost, alliances, ability and stats, create new heroes from existing ones, rename heroes, alliances, abilities and items, and change the items and loot. Then play it offline against bots.</p>
+<p><b>Please read first:</b> the Hero Builder changes Dota Underlords' files on your PC. Valve's Steam Subscriber Agreement may not allow that, so you use it at your own risk. Custom builds are for offline play only.</p>
+<ol>
+  <li>Click <span class="fake-btn">ADVANCED</span> at the bottom of the launcher, read the warning, and choose <b>Yes</b>. A <span class="gold-btn">HERO BUILDER</span> button appears.</li>
+  <li>Click <span class="gold-btn">HERO BUILDER</span>, then <span class="gold-btn">OPEN THE EDITOR</span>. The first time, it prepares the editor from your own game files (about a minute). The editor opens in your web browser.</li>
+  <li>Pick a starting era and make your changes. The <b>Check &amp; export</b> tab lists anything to fix. Click <b>Export build</b>: your browser saves a <code>.uebuild.json</code> file, usually in Downloads.</li>
+  <li>Back in the launcher: <span class="fake-btn">INSTALL A BUILD</span>, pick the file, then <span class="gold-btn">PLAY IT</span>. In the game choose Play &rsaquo; Standard &rsaquo; Bot Match with a normal difficulty.</li>
+  <li><span class="fake-btn">RESTORE NORMAL GAME</span> puts the original files back. If you press <span class="gold-btn">PLAY</span> on era F with a custom build installed, the launcher offers to restore it first, because online play needs the normal game.</li>
+</ol>
+<ul>
+  <li>The editor can only start from eras you've installed in the launcher (plus F). Builds based on eras A&ndash;D that use Sniper, Techies, Timbersaw or Tinker also need era D or the Season 1 Beta installed, because the launcher takes those heroes' models from them.</li>
+  <li>Builds are small files: send them to friends, and they can install them the same way.</li>
+  <li>Your work in the editor is kept in your browser as you go. To keep it for later, export it and use <b>Open build</b>.</li>
+  <li>The Hero Builder uses Python (the official package from python.org) inside the launcher folder. Nothing is installed on your PC.</li>
+</ul>
+
+<h2 id="lan">LAN play (advanced features, experimental)</h2>
+<p>Play one match together with friends on the same network (same house, same Wi-Fi). Empty seats get bots. It uses the final game (era F), runs everyone's game offline, and doesn't use Valve's matchmaking.</p>
+<p><b>Please read first:</b> the host's game files are changed for the match and put back when the host's game closes; friends' games aren't changed. Valve's Steam Subscriber Agreement may not allow hosting network play yourself, so you use it at your own risk.</p>
+<ol>
+  <li>Everyone: turn on <span class="fake-btn">ADVANCED</span>, then click <span class="gold-btn">LAN PLAY</span>. Steam must be running and signed in, and Dota Underlords closed.</li>
+  <li>Check <b>Your name in the match</b>: everyone sees it on the scoreboard. It starts as your Steam name; change it if you like.</li>
+  <li>One person clicks <span class="gold-btn">HOST</span>.</li>
+  <li>Everyone else clicks <span class="fake-btn">FIND GAMES</span>, picks the host (or types the host's address, shown in the host's window) and clicks <span class="gold-btn">JOIN</span>.</li>
+  <li>When everyone is in the lobby, the host clicks <span class="gold-btn">START</span>. The launcher starts everyone's game and the match by itself; this takes about a minute. Don't click in the game until the match appears.</li>
+</ol>
+<ul>
+  <li>If Windows asks whether to allow Underlords Eras or Dota Underlords on networks, allow <b>private networks</b>.</li>
+  <li>Everyone needs the same game: either the normal game, or the same Hero Builder build installed.</li>
+  <li>Up to 7 friends plus the host.</li>
 </ul>
 
 <h2>If something goes wrong</h2>
@@ -104,6 +138,8 @@
   <dd>Only one copy can run at a time. Close the open one first.</dd>
   <dt>The match never starts (empty screen)</dt>
   <dd>Use a normal bot difficulty, not "Hardcore (XP)".</dd>
+  <dt>Hero Builder: "your Dota Underlords files are not the original ones"</dt>
+  <dd>Something else changed the game files. In Steam, right-click Dota Underlords &rsaquo; Properties &rsaquo; Installed Files &rsaquo; <b>Verify integrity of game files</b>, then try again.</dd>
   <dt>Still stuck?</dt>
   <dd>Ask the friend who sent you this. Each era keeps a log file in its folder at <code>game\dac\console.log</code>, and the launcher keeps its own in <code>%LOCALAPPDATA%\Underlords Eras</code>; both help find the problem.</dd>
 </dl>

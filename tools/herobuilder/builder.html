@@ -1,0 +1,904 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Underlords Hero Builder</title>
+<style>
+  :root {
+    --bg:#0a0a0b; --bar:#141415; --panel:#1a1a1c; --panel2:#222225; --cell:#151517; --line:#2e2e33; --line2:#3d3d44;
+    --text:#e8e6e3; --dim:#9b978f; --accent:#d4492c; --accent-hi:#ef5b3b; --gold:#e3b54f; --num:#7fd36b;
+    --bad:#ff7a6b; --warn:#ffcf70; --ok:#7fd36b;
+  }
+  * { box-sizing:border-box; }
+  html { scrollbar-color:#3d3d44 #141415; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  code { background:#000; padding:1px 4px; border-radius:3px; }
+
+  /* top bar */
+  header { background:var(--bar); border-bottom:1px solid #000; padding:12px 24px; display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+  .brand { display:flex; flex-direction:column; line-height:1.1; }
+  .brand .t1 { font-size:22px; font-weight:800; letter-spacing:3px; text-transform:uppercase; }
+  .brand .t1 span { color:var(--accent); }
+  .brand .t2 { font-size:10px; letter-spacing:2.5px; color:var(--dim); text-transform:uppercase; margin-top:3px; }
+  .sub { color:var(--dim); font-size:12px; margin-top:4px; }
+  .grow { flex:1; }
+  button, .btn { background:#2a2a2f; color:var(--text); border:1px solid var(--line2); border-radius:3px; padding:6px 12px; font:inherit; font-size:13px; cursor:pointer; }
+  button:hover, .btn:hover { background:#34343a; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:700; text-transform:uppercase; letter-spacing:.5px; }
+  button.primary:hover { background:var(--accent-hi); }
+  button:disabled { opacity:.4; cursor:default; }
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, .hcard:focus-visible { outline:2px solid var(--accent-hi); outline-offset:1px; }
+  input, select, textarea { background:#0e0e10; color:var(--text); border:1px solid var(--line2); border-radius:3px; padding:4px 6px; font:inherit; }
+  input[type=number], input.num { width:64px; }
+  input.num { color:var(--num); font-weight:600; }
+  input.bad { border-color:var(--bad); background:#2a1216; color:var(--bad); }
+  input.wide { width:100%; }
+  textarea { width:100%; min-height:70px; }
+
+  /* tabs */
+  nav { background:#0f0f10; border-bottom:1px solid var(--line); display:flex; gap:0; padding:0 16px; flex-wrap:wrap; }
+  nav button { background:none; border:0; border-bottom:3px solid transparent; border-radius:0; padding:12px 14px 9px; text-transform:uppercase; letter-spacing:1px; font-size:13px; color:#cfcac2; }
+  nav button:hover { background:#1a1a1c; color:#fff; }
+  nav button.on { color:#fff; border-bottom-color:var(--accent); background:#18181a; font-weight:700; }
+  nav .cnt { display:inline-block; min-width:18px; margin-left:6px; padding:0 5px; border-radius:9px; font-size:11px; font-weight:700; background:var(--bad); color:#000; letter-spacing:0; }
+  nav .cnt.w { background:var(--warn); }
+
+  main { padding:18px 24px 40px; max-width:1500px; margin:0 auto; }
+  section { display:none; }
+  section.on { display:block; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:3px; padding:14px 16px; margin-bottom:14px; }
+  .card > b:first-child, .h2 { text-transform:uppercase; letter-spacing:1px; font-size:13px; }
+  .h2 { display:block; color:#fff; font-weight:700; margin:0 0 8px; }
+  .grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:12px; }
+  label.f { display:block; color:var(--dim); font-size:11px; text-transform:uppercase; letter-spacing:.5px; margin-bottom:3px; }
+
+  /* tables */
+  table { border-collapse:collapse; width:100%; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--dim); font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:.8px; position:sticky; top:0; background:var(--panel2); z-index:1; }
+  tbody tr:nth-child(odd) td { background:#1d1d20; }
+  tr.off td { opacity:.5; }
+  tr.changed td:first-child { box-shadow:inset 3px 0 0 var(--gold); }
+  tr.flash td, .flash { animation:flash 2s ease-out; }
+  @keyframes flash { 0%, 40% { background:#4a2a16; } 100% { background:transparent; } }
+
+  .chip { display:inline-flex; align-items:center; gap:4px; background:#26262b; border:1px solid var(--line2); border-radius:3px; padding:1px 2px 1px 6px; margin:2px 4px 2px 0; font-size:12px; }
+  .chip button.x { background:none; border:0; color:var(--dim); padding:0 4px; font-size:12px; }
+  .chip button.x:hover { color:var(--bad); background:none; }
+  .muted { color:var(--dim); }
+  .tag { font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.5px; border-radius:2px; padding:1px 5px; margin-left:4px; }
+  .tag.no { background:#4a1f25; color:var(--bad); }
+  .tag.new { background:#1f3d1a; color:var(--ok); }
+  .tag.unused { background:#2a2a2f; color:var(--dim); }
+
+  .msgs .msg { display:block; width:100%; text-align:left; padding:7px 10px; border-radius:3px; margin:4px 0; border:0; border-left:3px solid; }
+  .msgs .e { background:#2a1316; color:var(--bad); border-color:var(--bad); }
+  .msgs .w { background:#2a2414; color:var(--warn); border-color:var(--warn); }
+  .msgs .k { background:#15261a; color:var(--ok); border-color:var(--ok); }
+  .msgs button.msg:hover { filter:brightness(1.3); }
+  .msgs .go { float:right; opacity:.8; font-size:12px; }
+  .toolbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+  .toolbar input[type=search], .toolbar .search { width:260px; padding:7px 10px; background:#121214; }
+  .scroll { max-height:70vh; overflow:auto; border:1px solid var(--line); border-radius:3px; }
+  .stat { display:inline-block; margin:2px 14px 6px 0; vertical-align:top; }
+  .multi { display:inline-flex; gap:4px; }
+  .lv { display:inline-flex; flex-direction:column; }
+  .lv small { color:var(--dim); font-size:10px; line-height:1.2; }
+  .lv input.num { width:62px; }
+  .preview { font-size:12px; color:var(--dim); margin-top:4px; }
+  .preview b { color:var(--num); font-weight:600; }
+  .err { color:var(--bad); font-size:12px; }
+  .steps ol { margin:6px 0 4px; padding-left:22px; }
+  .steps li { margin:3px 0; }
+  .next { text-align:right; margin-top:4px; }
+  .restore { border-color:var(--accent); display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  details summary { cursor:pointer; color:var(--dim); }
+  #empty { text-align:center; padding:60px 20px; }
+  #empty p { color:var(--dim); max-width:620px; margin:10px auto; }
+  pre { background:#000; padding:10px; border-radius:3px; overflow:auto; max-height:50vh; font-size:12px; }
+
+  /* images */
+  .pic { display:inline-block; vertical-align:middle; border-radius:2px; object-fit:cover; background:#000; flex:none; }
+  .pic.portrait { width:48px; height:64px; }
+  .pic.big { width:96px; height:128px; border:1px solid var(--line2); }
+  .pic.icon { width:44px; height:44px; border:1px solid #000; box-shadow:0 0 0 1px var(--line2); }
+  .pic.mini { width:16px; height:16px; border-radius:2px; background:none; }
+  .pic.fb { display:inline-flex; align-items:center; justify-content:center; color:var(--dim); font-weight:700; border:1px solid var(--line2); }
+  .pic.mini.fb { font-size:10px; border:0; }
+  .with-pic { display:flex; gap:10px; align-items:center; }
+
+  /* hero grid + hero page */
+  .hero-layout { display:grid; grid-template-columns:minmax(0, 1fr) 470px; gap:18px; align-items:start; }
+  .hero-layout.nosel { grid-template-columns:minmax(0, 1fr); }
+  .hero-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(104px, 1fr)); gap:10px; }
+  .tierhead { grid-column:1/-1; display:flex; align-items:center; gap:10px; margin:10px 0 0; color:#fff; font-weight:700; text-transform:uppercase; letter-spacing:2px; font-size:13px; }
+  .tierhead::after { content:''; flex:1; height:1px; background:var(--line2); }
+  .tierhead:first-child { margin-top:0; }
+  .hcard { position:relative; display:flex; flex-direction:column; padding:0; background:#121214; border:1px solid var(--line2); border-radius:2px; overflow:hidden; text-align:center; color:var(--text); }
+  .hcard:hover { border-color:#77756f; background:#121214; }
+  .hcard .hpic { position:relative; display:block; aspect-ratio:3/4; overflow:hidden; background:#000; }
+  .hcard .hpic img, .hcard .hpic .pic { width:100%; height:100%; object-fit:cover; object-position:top; display:block; }
+  .hcard .hpic .pic.fb { font-size:28px; }
+  .hcard .hname { display:block; padding:5px 4px 6px; font-size:12px; background:#1b1b1d; border-top:1px solid #000; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .hcard.off .hpic img { filter:grayscale(1) brightness(.45); }
+  .hcard.off .hname { color:var(--dim); text-decoration:line-through; text-decoration-color:#555; }
+  .hcard.changed { box-shadow:inset 0 -3px 0 var(--gold); }
+  .hcard.sel { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent); }
+  .badge { position:absolute; font-size:11px; font-weight:800; line-height:1; padding:3px 5px; border-radius:2px; text-shadow:0 1px 1px #000; }
+  .badge.tier { top:4px; left:4px; background:rgba(0,0,0,.75); color:#fff; }
+  .badge.cost { top:4px; right:4px; background:var(--gold); color:#1a1200; text-shadow:none; border-radius:9px; min-width:18px; }
+  .badge.new { bottom:4px; left:4px; background:#2f7a24; color:#fff; }
+  .hcard.create { justify-content:center; align-items:center; min-height:100%; border-style:dashed; color:var(--dim); font-size:13px; padding:20px 6px; gap:6px; }
+  .hcard.create b { font-size:30px; color:var(--accent); line-height:1; }
+  .hcard.create:hover { color:#fff; }
+
+  .detail { position:sticky; top:10px; max-height:calc(100vh - 20px); overflow:auto; background:var(--panel); border:1px solid var(--line); border-radius:3px; }
+  .dhead { text-align:center; padding:14px 16px 6px; position:relative; }
+  .dhead .over { font-size:11px; color:var(--dim); letter-spacing:1.5px; text-transform:uppercase; }
+  .dhead input.title { width:100%; text-align:center; font-size:22px; font-weight:800; text-transform:uppercase; letter-spacing:1px; background:none; border:1px solid transparent; color:#fff; padding:2px 4px; }
+  .dhead input.title:hover, .dhead input.title:focus { border-color:var(--line2); background:#0e0e10; }
+  .dhead .under { font-size:12px; color:var(--dim); text-transform:uppercase; letter-spacing:1px; }
+  .dclose { position:absolute; top:8px; right:8px; padding:2px 8px; font-size:16px; }
+  .dbody { padding:6px 16px 16px; }
+  .dtop { display:grid; grid-template-columns:150px 1fr; gap:12px; align-items:start; }
+  .dportrait { width:150px; height:200px; object-fit:cover; object-position:top; border:2px solid #000; box-shadow:0 0 0 1px #6b2c20; background:#000; display:block; }
+  .info { width:100%; border:1px solid var(--line2); table-layout:fixed; }
+  .info select[data-f=addAlliance] { width:100%; margin-top:2px; }
+  .info th, .info td { position:static; background:#141416; border-bottom:1px solid var(--line); padding:5px 7px; font-size:12px; }
+  .info th { width:78px; color:#b9b4ab; background:#18181b; }
+  .info td { color:var(--accent-hi); font-weight:600; }
+  .info td select, .info td input { color:var(--text); font-weight:400; }
+  .section-title { text-align:center; color:#fff; font-size:13px; font-weight:700; letter-spacing:1px; text-transform:uppercase; margin:16px 0 8px; }
+  .abil { display:grid; grid-template-columns:56px 1fr; gap:10px; background:#141416; border:1px solid var(--line2); padding:8px; }
+  .abil .pic { width:56px; height:56px; }
+  .abil .an { font-weight:700; color:#fff; }
+  .abil .ad { font-size:12px; color:#a7a39b; margin-top:2px; }
+  .abil .ad b { color:var(--num); }
+  .abil input { width:100%; margin-top:6px; }
+  .stats-t th { width:150px; color:#b9b4ab; background:#18181b; position:static; text-transform:none; letter-spacing:0; font-size:12px; }
+  .stats-t td { background:#141416; }
+  .stats-t tr td, .stats-t tr th { border-bottom:1px solid var(--line); padding:4px 7px; }
+  .dactions { display:flex; gap:8px; justify-content:space-between; margin-top:14px; flex-wrap:wrap; }
+
+  @media (max-width:1100px) {
+    .hero-layout { grid-template-columns:minmax(0, 1fr); }
+    .detail { position:fixed; inset:0; top:0; max-height:none; z-index:20; border-radius:0; }
+  }
+  @media (max-width:700px) {
+    header, main { padding-left:12px; padding-right:12px; }
+    nav { padding:0 4px; }
+    nav button { padding:10px 9px 7px; font-size:12px; }
+    .dtop { grid-template-columns:1fr; justify-items:center; }
+    .hero-grid { grid-template-columns:repeat(auto-fill, minmax(84px, 1fr)); }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div><div class="brand"><span class="t1">Underlords <span>Hero Builder</span></span><span class="t2">Make your own version of the game</span></div><div class="sub" id="buildLine">No catalog loaded</div></div>
+  <div class="grow"></div>
+  <label class="btn" id="catBtn">Open catalog<input type="file" id="catFile" accept=".json" hidden></label>
+  <label class="btn" title="Open a .uebuild.json file to keep working on it">Open build<input type="file" id="buildFile" accept=".json" hidden></label>
+  <button id="newBuild">New build</button>
+  <button class="primary" id="exportBtn" disabled>Export build</button>
+</header>
+<nav id="tabs"></nav>
+<main>
+  <div id="restore"></div>
+  <div id="empty">
+    <h2>Open a catalog to start</h2>
+    <p>The catalog lists every hero, ability, alliance, item and era of Dota Underlords. Make it on a PC with the game:<br><code>python -I tools/herobuilder/catalog.py</code></p>
+    <p>Then build a custom era, check it, and export a <b>build file</b> to share or install.</p>
+  </div>
+  <section id="t-build"></section>
+  <section id="t-heroes"></section>
+  <section id="t-alliances"></section>
+  <section id="t-abilities"></section>
+  <section id="t-items"></section>
+  <section id="t-loot"></section>
+  <section id="t-check"></section>
+</main>
+<!-- catalog.py writes catalog.js next to this page (window.HB_CATALOG), so the page opens with the catalog loaded.
+     A script file loads from a local folder where a fetched .json would be blocked. Missing file = ask for a catalog. -->
+<script src="catalog.js"></script>
+<!-- catalog.py --page fills this in for a single self-contained copy of the editor -->
+<script type="application/json" id="embeddedCatalog">/*CATALOG*/</script>
+<script>
+"use strict";
+const TABS = [['build','Build'],['heroes','Heroes'],['alliances','Alliances'],['abilities','Abilities'],['items','Items'],['loot','Loot'],['check','Check & export']];
+const GENERIC_CASTS = new Set([1,2,3,4,5,6].map(i => 'ACT_DOTA_CAST_ABILITY_' + i));
+const STAT_LABELS = { health:'Health', damageMin:'Damage min', damageMax:'Damage max', armor:'Armor', attackRate:'Attack rate (seconds per attack)', attackRange:'Attack range', attackAnimationPoint:'Attack point', magicResist:'Magic resist', maxmana:'Max mana', movespeed:'Move speed' };
+const OWNER = 'the person who installs builds';   // who installs builds (package.py sets a name for a private package)
+const SAVE_KEY = 'underlords-hero-builder-autosave-v1';
+let CAT = null, B = null, tab = 'build', lastTab = null;
+let dirty = false, restoreOffer = null;
+const BAD = new Map();                 // field id -> { text, msg, tab, key }: typed values that couldn't be used
+const openStats = new Set();           // hero keys whose Stats row is open
+let order = {};                        // per-tab row order, kept while editing so rows don't jump
+let heroFilter = { q:'', on:'all', tier:'all' }, itemFilter = { q:'', on:'all', tier:'all' }, allyFilter = { q:'', show:'all' };
+
+// ---------------------------------------------------------------- helpers
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const tidy = x => typeof x === 'number' && !Number.isInteger(x) ? parseFloat(x.toPrecision(12)) : x;
+const same = (a, b) => JSON.stringify(a, (k, v) => tidy(v)) === JSON.stringify(b, (k, v) => tidy(v));
+const fmtNum = v => v == null ? '' : String(tidy(v));
+const fmtList = v => Array.isArray(v) ? v.map(fmtNum).join(' / ') : fmtNum(v);
+function human(k) {
+  const s = String(k).replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+function stripTags(s) { return String(s || '').replace(/<[^>]+>/g, ''); }
+// game images (catalog.py writes them to images/ next to this page); a letter badge when there's none
+function pic(kind, key, cls, label) {
+  const src = ((CAT.images || {})[kind] || {})[key];
+  const t = esc(label || key);
+  return src ? `<img class="pic ${cls}" src="${esc(src)}" alt="" title="${t}" loading="lazy" onerror="this.style.visibility='hidden'">`
+             : `<span class="pic ${cls} fb" title="${t}">${esc(String(label || key).charAt(0).toUpperCase())}</span>`;
+}
+function base() { return CAT.eras[B.base]; }
+function newBuild(era) {
+  return { format:'underlords-era-build', version:1, name:'My era', author:'', description:'', base:era || 'F',
+           heroes:{}, new_heroes:{}, alliances:{}, abilities:{}, items:{ pool:null, edits:{} }, loot:{} };
+}
+function fromFile(d) {
+  const b = Object.assign(newBuild(CAT.eras[d.base] ? d.base : 'F'), d);
+  b.items = Object.assign({ pool:null, edits:{} }, d.items || {});
+  return b;
+}
+function hasChanges(b) {
+  return !!(Object.keys(b.heroes || {}).length || Object.keys(b.new_heroes || {}).length || Object.keys(b.alliances || {}).length ||
+            Object.keys(b.abilities || {}).length || Object.keys(b.loot || {}).length || (b.items && (b.items.pool || Object.keys(b.items.edits || {}).length)) ||
+            (b.name && b.name !== 'My era') || b.description);
+}
+
+// ---------------------------------------------------------------- saving in the browser
+function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ at:Date.now(), build:B })); } catch (e) { /* storage off: fine */ } }
+function loadSaved() { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); return s && s.build && s.build.format === 'underlords-era-build' ? s : null; } catch (e) { return null; } }
+function markDirty() { dirty = true; restoreOffer = null; $('restore').innerHTML = ''; save(); }
+function changed() { markDirty(); render(); }
+
+// set a field on a build entry; drop it when it equals the base value
+function setField(group, key, field, value, baseValue) {
+  const g = B[group];
+  g[key] = g[key] || {};
+  if (value === undefined || same(value, baseValue)) delete g[key][field]; else g[key][field] = value;
+  if (!Object.keys(g[key]).length) delete g[key];
+  changed();
+}
+
+// ---------------------------------------------------------------- number fields (one box per star / level)
+function lvLabels(n, kind) {
+  if (kind === 'star' && n === 3) return ['★1', '★2', '★3'];
+  if (kind === 'level') return Array.from({ length:n }, (_, i) => 'Lv ' + (i + 1));
+  return Array.from({ length:n }, (_, i) => '#' + (i + 1));
+}
+function numIn(id, v, attrs, label) {
+  const bad = BAD.get(id);
+  return `<input class="num${bad ? ' bad' : ''}" data-id="${esc(id)}" ${attrs} aria-label="${esc(label)}" value="${esc(bad ? bad.text : fmtNum(v))}"${bad ? ' title="Not a number: not saved"' : ''}>`;
+}
+// key: the value's name in the data; id: unique prefix for this field on the page
+function valField(id, key, label, value, kind) {
+  const title = esc(key) + (Array.isArray(value) ? ' — one value per ' + (kind === 'star' ? 'star level' : kind === 'level' ? 'alliance level' : 'level') : '');
+  if (Array.isArray(value)) {
+    const labs = lvLabels(value.length, kind);
+    return `<div class="stat" title="${title}"><label class="f">${esc(label)}</label><span class="multi">${value.map((x, i) =>
+      `<span class="lv"><small>${labs[i]}</small>${numIn(id + ':' + i, x, `data-k="${esc(key)}" data-idx="${i}"`, label + ' ' + labs[i])}</span>`).join('')}</span></div>`;
+  }
+  return `<div class="stat" title="${title}"><label class="f">${esc(label)}</label>${numIn(id, value, `data-k="${esc(key)}"`, label)}</div>`;
+}
+// read a value field back: { ok, value }; marks bad boxes and remembers what was typed
+function readVals(box, key, ctx) {
+  const inputs = [...box.querySelectorAll(`input.num[data-k="${CSS.escape(key)}"]`)];
+  let ok = true;
+  const nums = inputs.map(inp => {
+    const t = inp.value.trim(), n = Number(t);
+    if (t === '' && inputs.length === 1) { BAD.delete(inp.dataset.id); return undefined; }
+    if (t === '' || isNaN(n)) {
+      ok = false;
+      BAD.set(inp.dataset.id, { text:inp.value, tab:ctx.tab, key:ctx.key, msg:`${ctx.name}: "${inp.value}" in ${ctx.label || human(key)} isn't a number, so it isn't saved` });
+      return undefined;
+    }
+    BAD.delete(inp.dataset.id);
+    return n;
+  });
+  if (!ok) return { ok:false };
+  return { ok:true, value: inputs.length && inputs[0].dataset.idx !== undefined ? nums : nums[0] };
+}
+// bind every value field inside box; onValue(key, value) is called with good values
+function bindVals(box, ctx, onValue, labelOf) {
+  box.querySelectorAll('input.num[data-k]').forEach(inp => inp.onchange = () => {
+    const k = inp.dataset.k;
+    const r = readVals(box, k, Object.assign({ label: labelOf ? labelOf(k) : human(k) }, ctx));
+    if (r.ok) onValue(k, r.value); else render();
+  });
+}
+// description with {s:value} filled in from the current values
+function fillDesc(text, vals) {
+  return esc(text || '').replace(/\{s:(\w+)\}/g, (m, k) => vals && vals[k] !== undefined ? `<b>${esc(fmtList(vals[k]))}</b>` : m).replace(/\n/g, '<br>');
+}
+
+// ---------------------------------------------------------------- effective state (base era + build)
+function effHero(k) {
+  const b = base().heroes[k] || { enabled:false, tier:1, cost:1, alliances:[], abilities:CAT.heroes[k].abilities, stats:{} };
+  const r = B.heroes[k] || {};
+  const ab = (b.abilities || []).slice();
+  if (r.ability) ab[0] = r.ability;
+  return { key:k, isNew:false, enabled: r.enabled !== undefined ? r.enabled : b.enabled,
+           tier: r.tier !== undefined ? r.tier : b.tier, cost: r.cost !== undefined ? r.cost : b.cost,
+           alliances: r.alliances || b.alliances, abilities: ab,
+           stats: Object.assign({}, b.stats, r.stats || {}), name: r.name || CAT.heroes[k].name,
+           model: k, ident: CAT.heroes[k].dota_unit_name, base: b };
+}
+function effNew(k) {
+  const r = B.new_heroes[k], src = effHero(r.copy_of);
+  const ab = src.abilities.slice(); if (r.ability) ab[0] = r.ability;
+  const ident = r.identity && r.identity !== 'own' ? (CAT.heroes[r.identity] || {}).dota_unit_name : 'npc_dota_hero_custom_' + k;
+  return { key:k, isNew:true, enabled:true, tier:r.tier || src.tier, cost:r.cost || src.cost,
+           alliances:r.alliances || src.alliances, abilities:ab,
+           stats:Object.assign({}, src.stats, r.stats || {}), name:r.name || k, model:r.copy_of, ident };
+}
+function allEff() {
+  const list = Object.keys(CAT.heroes).map(effHero);
+  for (const k of Object.keys(B.new_heroes)) if (CAT.heroes[B.new_heroes[k].copy_of]) list.push(effNew(k));
+  return list;
+}
+function slotByKeyword(kw) { kw = kw.toLowerCase(); return Object.keys(CAT.alliances).find(s => CAT.alliances[s].keyword === kw); }
+function allianceName(slot) { return (B.alliances[slot] || {}).name || CAT.alliances[slot].name; }
+function abilityName(a) { return (B.abilities[a] || {}).name || (CAT.abilities[a] || {}).name || a; }
+function itemName(k) { return (B.items.edits[k] || {}).name || (CAT.items[k] || {}).name || k; }
+function effThresholds(slot) { return (B.alliances[slot] || {}).thresholds || (base().alliances[slot] || {}).thresholds || []; }
+function itemCandidates() {
+  const iv = base().item_values;
+  return Object.keys(iv).filter(k => CAT.items[k] && CAT.items[k].usable);
+}
+function effPool() {
+  return B.items.pool ? B.items.pool.slice() : Object.keys(base().items);
+}
+function waveLabel(w) { return `Round ${CAT.waves[w]} (${human(w)})`; }
+function heroTab(h) { return 'heroes'; }
+
+// ---------------------------------------------------------------- validation (same rules as apply.py)
+function validate() {
+  const E = [], W = [];
+  const P = (list, msg, tab, key) => list.push({ msg, tab, key });
+  const heroes = allEff();
+  for (const k of Object.keys(B.new_heroes)) {
+    const r = B.new_heroes[k], nm = r.name || k;
+    if (!/^[a-z][a-z0-9_]{2,40}$/.test(k) || CAT.heroes[k]) P(E, `New hero ${nm}: its internal key "${k}" must be new and 3-41 lower-case letters, digits or _`, 'heroes', k);
+    if (!CAT.heroes[r.copy_of]) P(E, `New hero ${nm}: "copy of" must be an existing hero`, 'heroes', k);
+    if (r.identity && r.identity !== 'own' && !CAT.heroes[r.identity]) P(E, `New hero ${nm}: "upgrades with" must be its own copies or an existing hero`, 'heroes', k);
+  }
+  for (const h of heroes) {
+    if (!h.enabled) continue;
+    const t = heroTab(h);
+    if (![1,2,3,4,5].includes(h.tier)) P(E, `${h.name}: tier must be 1 to 5`, t, h.key);
+    if (!Number.isInteger(h.cost) || h.cost < 1 || h.cost > 10) P(E, `${h.name}: cost must be a whole number from 1 to 10`, t, h.key);
+    for (const kw of h.alliances) {
+      const s = slotByKeyword(kw);
+      if (!s) P(E, `${h.name}: unknown alliance "${kw}"`, t, h.key);
+      else if (!CAT.alliances[s].usable) P(W, `${h.name}: the alliance ${allianceName(s)} won't work — ${CAT.alliances[s].unusable_reason}`, t, h.key);
+    }
+    const a = h.abilities[0], A = CAT.abilities[a];
+    const changedAbility = h.isNew ? !!B.new_heroes[h.key].ability : !!(B.heroes[h.key] || {}).ability;
+    if (a && !A) P(E, `${h.name}: unknown ability "${a}"`, t, h.key);
+    else if (A && changedAbility && A.castAnimation) {
+      const own = new Set((CAT.heroes[h.model].abilities || []).map(x => (CAT.abilities[x] || {}).castAnimation));
+      if (!own.has(A.castAnimation))
+        P(W, GENERIC_CASTS.has(A.castAnimation)
+          ? `${h.name}: ${abilityName(a)} uses an animation this hero's model may not have; it may cast without an animation`
+          : `${h.name}: ${abilityName(a)} needs a special animation this hero's model doesn't have; it will cast without one`, t, h.key);
+    }
+  }
+  const byIdent = {};
+  for (const h of heroes) if (h.enabled) (byIdent[h.ident] = byIdent[h.ident] || []).push(h);
+  for (const id in byIdent) if (byIdent[id].length > 1) {
+    const hs = byIdent[id], n = hs.find(h => h.isNew) || hs[0];
+    P(W, `These heroes count as the same hero, so they combine into 2-stars together: ${hs.map(h => h.name).join(', ')}`, heroTab(n), n.key);
+  }
+  const members = {};
+  for (const h of heroes) if (h.enabled) for (const kw of h.alliances) (members[kw.toLowerCase()] = members[kw.toLowerCase()] || []).push(h.name);
+  for (const kw in members) {
+    const s = slotByKeyword(kw); if (!s) continue;
+    const th = effThresholds(s);
+    if (th.length && members[kw].length < Math.min(...th)) P(W, `Alliance ${allianceName(s)} has ${members[kw].length} hero(es) in the pool but needs ${Math.min(...th)} to switch on`, 'alliances', s);
+  }
+  for (const s in B.alliances) {
+    const th = B.alliances[s].thresholds, n = (base().alliances[s] || {}).thresholds || [];
+    if (th && (th.length !== n.length || th.some(x => !Number.isInteger(x) || x < 1))) P(E, `Alliance ${allianceName(s)}: "units needed" must be ${n.length} whole number(s), 1 or more`, 'alliances', s);
+  }
+  for (const w in B.loot) {
+    const o = B.loot[w], sum = o.reduce((a, b) => a + b, 0);
+    if (o.length !== 5 || sum !== 100) P(E, `${waveLabel(w)} loot: the tier chances add up to ${sum}; they must add up to 100`, 'loot', w);
+  }
+  const pool = effPool(), iv = base().item_values;
+  for (const k of pool) if (!iv[k]) P(E, `Item ${itemName(k)} isn't available in base era ${B.base}`, 'items', k);
+  const tiers = new Set(pool.map(k => ((B.items.edits[k] || {}).tier) || (iv[k] || {}).tier));
+  for (const t of [1,2,3,4,5]) if (!tiers.has(t)) P(W, `No tier-${t} items in the item pool`, 'items', null);
+  const names = {};
+  for (const h of heroes) if (h.enabled) (names[h.name] = names[h.name] || []).push(h);
+  for (const n in names) if (names[n].length > 1) P(W, `Several heroes are called "${n}"`, heroTab(names[n][1]), names[n][1].key);
+  for (const b of BAD.values()) P(E, b.msg, b.tab, b.key);
+  return { E, W };
+}
+
+// ---------------------------------------------------------------- rendering
+function focusKey() {
+  const el = document.activeElement; if (!el || el === document.body) return null;
+  const tr = el.closest('[data-row]');
+  const sel = el.dataset.id ? `[data-id="${CSS.escape(el.dataset.id)}"]` : el.dataset.f ? `[data-f="${CSS.escape(el.dataset.f)}"]` : el.id ? '#' + CSS.escape(el.id) : null;
+  return sel ? { row: tr ? tr.dataset.row : null, sel } : null;
+}
+function render() {
+  $('empty').style.display = CAT ? 'none' : '';
+  $('exportBtn').disabled = !CAT;
+  if (!CAT) { $('tabs').innerHTML = ''; for (const [k] of TABS) $('t-' + k).classList.remove('on'); return; }
+  const v = validate();
+  const cnt = {};
+  for (const m of v.E) { cnt[m.tab] = cnt[m.tab] || { e:0, w:0 }; cnt[m.tab].e++; }
+  for (const m of v.W) { cnt[m.tab] = cnt[m.tab] || { e:0, w:0 }; cnt[m.tab].w++; }
+  const badge = k => { const c = cnt[k]; return !c ? '' : c.e ? `<span class="cnt" title="${c.e} error(s)">${c.e}</span>` : `<span class="cnt w" title="${c.w} warning(s)">${c.w}</span>`; };
+  $('tabs').innerHTML = TABS.map(([k, l]) => `<button data-tab="${k}" class="${k === tab ? 'on' : ''}">${l}${k === 'check' ? (v.E.length ? `<span class="cnt">${v.E.length}</span>` : v.W.length ? `<span class="cnt w">${v.W.length}</span>` : '') : badge(k)}</button>`).join('');
+  for (const [k] of TABS) { $('t-' + k).classList.toggle('on', k === tab); if (k !== tab) $('t-' + k).innerHTML = ''; }
+  $('buildLine').textContent = `${B.name || 'Untitled'} — base era ${B.base} (${CAT.era_info[B.base].name}) — ${v.E.length} error(s), ${v.W.length} warning(s)${dirty ? ' — not exported yet' : ''}`;
+  renderRestore();
+  // keep scroll position and focus when re-drawing the same tab
+  const sec = $('t-' + tab), sameTab = lastTab === tab;
+  const sc = sec.querySelector('.scroll'), st = sc ? sc.scrollTop : 0, wy = window.scrollY, fk = sameTab ? focusKey() : null;
+  ({ build:renderBuild, heroes:renderHeroes, alliances:renderAlliances, abilities:renderAbilities, items:renderItems, loot:renderLoot, check:renderCheck })[tab]();
+  const i = TABS.findIndex(([k]) => k === tab);
+  if (i < TABS.length - 1) sec.insertAdjacentHTML('beforeend', `<div class="next"><button data-next="${TABS[i + 1][0]}">Next: ${TABS[i + 1][1]} →</button></div>`);
+  if (sameTab) {
+    const sc2 = sec.querySelector('.scroll'); if (sc2) sc2.scrollTop = st;
+    window.scrollTo(0, wy);
+    if (fk) { const el = (fk.row ? sec.querySelector(`[data-row="${CSS.escape(fk.row)}"] ${fk.sel}`) : null) || sec.querySelector(fk.sel); if (el) el.focus({ preventScroll:true }); }
+  }
+  lastTab = tab;
+}
+function goTab(t) { tab = t; order = {}; render(); window.scrollTo(0, 0); }
+// open a tab at a row and flash it (from the Check list)
+function goTo(t, key) {
+  if (t === 'heroes') heroFilter = { q:'', on:'all', tier:'all' };
+  if (t === 'items') itemFilter = { q:'', on:'all', tier:'all' };
+  if (t === 'alliances') allyFilter = { q:'', show:'all' };
+  if (t === 'heroes') {
+    selHero = key || null; goTab(t);
+    const card = key && $('t-heroes').querySelector(`.hcard[data-pick="${CSS.escape(key)}"]`);
+    if (card) { card.scrollIntoView({ block:'nearest' }); card.classList.add('flash'); }
+    const box = $('t-heroes').querySelector('aside.detail');
+    if (box) { box.classList.add('flash'); const f = box.querySelector('input.bad') || box.querySelector('[data-f=name]'); if (f) f.focus({ preventScroll:true }); }
+    return;
+  }
+  goTab(t);
+  if (key == null) return;
+  const tr = $('t-' + t).querySelector(`tr[data-row="${CSS.escape(key)}"]`);
+  if (tr) { tr.scrollIntoView({ block:'center' }); tr.classList.add('flash'); const f = tr.querySelector('input:not([type=checkbox]), select'); if (f) f.focus({ preventScroll:true }); }
+}
+function renderRestore() {
+  $('restore').innerHTML = restoreOffer ? `<div class="card restore"><span>You have a build that wasn't finished: <b>${esc(restoreOffer.build.name || 'Untitled')}</b>, last changed ${esc(new Date(restoreOffer.at).toLocaleString())}.</span>
+    <button class="primary" id="rYes">Restore it</button><button id="rNo">Start fresh</button></div>` : '';
+  if (!restoreOffer) return;
+  $('rYes').onclick = () => { B = fromFile(restoreOffer.build); restoreOffer = null; dirty = true; order = {}; tab = 'build'; render(); };
+  $('rNo').onclick = () => { restoreOffer = null; try { localStorage.removeItem(SAVE_KEY); } catch (e) {} render(); };
+}
+
+function renderBuild() {
+  const eras = Object.keys(CAT.era_info).map(e => `<option value="${e}" ${e === B.base ? 'selected' : ''}>${e} — ${esc(CAT.era_info[e].name)} (${esc(CAT.era_info[e].dates)})</option>`).join('');
+  const nOn = allEff().filter(h => h.enabled).length;
+  $('t-build').innerHTML = `<div class="card steps"><b>How it works</b><ol>
+      <li><b>Pick a starting era</b> below. Everything begins as it was in that version of the game.</li>
+      <li><b>Make your changes</b> on the Heroes, New heroes, Alliances, Abilities, Items and Loot tabs. Changed rows get a gold bar on the left.</li>
+      <li><b>Check & export:</b> fix anything marked in red, then click <b>Export build</b>. Your browser saves a <code>.uebuild.json</code> file (usually in Downloads).</li>
+      ${CAT.mode === 'launcher' ? '<li><b>Play it:</b> in the Underlords Eras launcher, click <b>Hero Builder</b> → <b>Install a build</b>, pick the file, then <b>Play</b>. <b>Restore normal game</b> puts everything back.</li>'
+        : `<li><b>Send that file to ${OWNER}</b>, who installs it in the game.</li>`}</ol>
+      <div class="muted">Your work is kept in this browser as you go. To keep a copy or work on it elsewhere, export it and use <b>Open build</b> later.</div></div>
+    <div class="card grid2">
+    <div style="grid-column:1/-1"><label class="f" for="bBase">1. Starting era</label><select id="bBase">${eras}</select></div>
+    <div><label class="f" for="bName">Build name</label><input class="wide" id="bName" value="${esc(B.name)}"></div>
+    <div><label class="f" for="bAuthor">Your name</label><input class="wide" id="bAuthor" value="${esc(B.author)}"></div>
+    <div style="grid-column:1/-1"><label class="f" for="bDesc">Description (what's special about this build)</label><textarea id="bDesc">${esc(B.description)}</textarea></div>
+    <div style="grid-column:1/-1"><label class="f">Summary</label><div>${nOn} heroes in the pool, ${Object.keys(B.new_heroes).length} new, ${Object.keys(B.heroes).length} existing heroes changed, ${Object.keys(B.alliances).length} alliances changed, ${effPool().length} items.</div></div></div>
+    <div class="card muted">Changing the starting era keeps your changes and applies them to the new era. Heroes that aren't in an era's pool can be switched on in <b>Heroes</b>.</div>`;
+  $('bName').oninput = e => { B.name = e.target.value; markDirty(); };
+  $('bName').onchange = changed;
+  $('bAuthor').onchange = e => { B.author = e.target.value; markDirty(); };
+  $('bDesc').onchange = e => { B.description = e.target.value; markDirty(); };
+  $('bBase').onchange = e => {
+    B.base = e.target.value; order = {};
+    let dropped = [];
+    if (B.items.pool) { dropped = B.items.pool.filter(k => !base().item_values[k]); B.items.pool = B.items.pool.filter(k => base().item_values[k]); }
+    changed();
+    if (dropped.length) alert(`These items don't exist in era ${B.base}, so they were taken out of your item pool:\n\n${dropped.map(itemName).join(', ')}`);
+  };
+}
+
+function allianceOptions(exclude) {
+  return Object.keys(CAT.alliances).filter(s => !exclude.includes(CAT.alliances[s].keyword))
+    .sort((a, b) => allianceName(a).localeCompare(allianceName(b)))
+    .map(s => `<option value="${CAT.alliances[s].keyword}">${esc(allianceName(s))}${CAT.alliances[s].usable ? '' : ' — not usable'}</option>`).join('');
+}
+// searchable ability picker: <input list> with one shared <datalist>
+let abilityByLabel = {};
+function abilityLabel(a) {
+  const A = CAT.abilities[a];
+  return `${abilityName(a)} — ${A.owners.map(o => (CAT.heroes[o] || {}).name || o).join(', ') || 'no hero'}`;
+}
+function abilityDatalist() {
+  abilityByLabel = {};
+  const keys = Object.keys(CAT.abilities).filter(a => !/_bonus$|_3star$/.test(a)).sort((a, b) => abilityName(a).localeCompare(abilityName(b)));
+  for (const a of keys) { let l = abilityLabel(a); if (abilityByLabel[l]) l += ` [${a}]`; abilityByLabel[l] = a; }
+  return `<datalist id="abList">${Object.keys(abilityByLabel).map(l => `<option value="${esc(l)}"></option>`).join('')}</datalist>`;
+}
+function labelOfAbility(a) { return Object.keys(abilityByLabel).find(l => abilityByLabel[l] === a) || abilityLabel(a); }
+// ---- Heroes: a grid of portrait cards (grouped by tier) and a hero page for the selected one
+let selHero = null;                    // hero key, '__create' or null
+function heroAbilityValues(a) { return Object.assign({}, (base().abilities || {})[a] || (CAT.abilities[a] || {}).values || {}, (B.abilities[a] || {}).values || {}); }
+function abilityDesc(a) { return (B.abilities[a] || {}).description || stripTags((CAT.abilities[a] || {}).description); }
+function heroCard(h) {
+  const changed = h.isNew || !!B.heroes[h.key];
+  return `<button class="hcard ${h.enabled ? '' : 'off'} ${changed ? 'changed' : ''} ${selHero === h.key ? 'sel' : ''}" data-pick="${h.key}" data-row="${h.key}"
+      title="${esc(h.name)}: tier ${h.tier}, cost ${h.cost}${h.enabled ? '' : ' (not in the pool)'}${changed ? ', changed' : ''}">
+    <span class="hpic">${pic('heroes', h.model, 'card', h.name)}<span class="badge tier">T${h.tier}</span><span class="badge cost">${h.cost}</span>${h.isNew ? '<span class="badge new">NEW</span>' : ''}</span>
+    <span class="hname">${esc(h.name)}</span></button>`;
+}
+function statRows(h) {
+  return CAT.stat_fields.map(f => {
+    const v = h.stats[f], label = STAT_LABELS[f] || human(f), id = `h:${h.key}:${f}`;
+    const cells = Array.isArray(v)
+      ? `<span class="multi">${v.map((x, i) => `<span class="lv"><small>${lvLabels(v.length, 'star')[i]}</small>${numIn(id + ':' + i, x, `data-k="${f}" data-idx="${i}"`, label + ' ' + lvLabels(v.length, 'star')[i])}</span>`).join('')}</span>`
+      : numIn(id, v, `data-k="${f}"`, label);
+    return `<tr><th title="${esc(f)}">${esc(label)}</th><td>${cells}</td></tr>`;
+  }).join('');
+}
+function heroDetail(h) {
+  const chips = h.alliances.map(kw => { const s = slotByKeyword(kw), nm = s ? allianceName(s) : kw;
+    return `<span class="chip">${s ? pic('alliances', s, 'mini', nm) : ''}${esc(nm)}<button class="x" data-rm="${kw}" aria-label="Remove ${esc(nm)}" title="Remove ${esc(nm)}">✕</button></span>`; }).join('');
+  const ab = h.abilities[0], abId = 'h:' + h.key + ':ability', abBad = BAD.get(abId);
+  const src = ((CAT.images || {}).heroes || {})[h.model];
+  const ident = h.isNew ? (B.new_heroes[h.key].identity && B.new_heroes[h.key].identity !== 'own' ? 'Same as ' + esc((CAT.heroes[B.new_heroes[h.key].identity] || {}).name || '?') : 'Its own copies') : '';
+  return `<aside class="detail" data-row="${h.key}" data-hero="${h.key}" data-new="${h.isNew ? 1 : 0}" aria-label="${esc(h.name)}">
+    <div class="dhead"><button class="dclose" data-f="close" aria-label="Close" title="Close">✕</button>
+      <div class="over">Tier ${h.tier} · Cost ${h.cost}${h.isNew ? ' · new hero' : ''}</div>
+      <input class="title" data-f="name" aria-label="Name" value="${esc(h.name)}">
+      <div class="under">${h.isNew ? 'copy of ' + esc(CAT.heroes[h.model].name) : esc(CAT.heroes[h.key].name !== h.name ? CAT.heroes[h.key].name : h.key.replace(/_/g, ' '))}</div></div>
+    <div class="dbody">
+      <div class="dtop">
+        ${src ? `<img class="dportrait" src="${esc(src)}" alt="">` : pic('heroes', h.model, 'big', h.name)}
+        <table class="info"><tbody>
+          <tr><th>In pool</th><td><label><input type="checkbox" data-f="enabled" ${h.enabled ? 'checked' : ''} ${h.isNew ? 'disabled title="New heroes are always in the pool"' : ''}> ${h.enabled ? 'YES' : 'NO'}</label></td></tr>
+          <tr><th title="The shop level the hero appears at">Tier</th><td><select data-f="tier" aria-label="Tier">${[1,2,3,4,5].map(t => `<option ${t === h.tier ? 'selected' : ''}>${t}</option>`).join('')}</select></td></tr>
+          <tr><th title="Gold to buy the hero">Cost</th><td><input type="number" min="1" max="10" data-f="cost" aria-label="Cost" value="${h.cost}"> gold</td></tr>
+          <tr><th>Alliances</th><td>${chips}<select data-f="addAlliance" aria-label="Add alliance" style="max-width:100%"><option value="">+ alliance</option>${allianceOptions(h.alliances)}</select></td></tr>
+          ${h.isNew ? `<tr><th title="Heroes that count as the same hero combine into 2-stars">Upgrades with</th><td>${ident}</td></tr>` : ''}
+        </tbody></table>
+      </div>
+      <div class="section-title">Ability</div>
+      <div class="abil">${ab ? pic('abilities', ab, 'icon', abilityName(ab)) : '<span></span>'}<div>
+        <div class="an">${esc(ab ? abilityName(ab) : 'No ability')}</div>
+        <div class="ad">${ab ? fillDesc(abilityDesc(ab), heroAbilityValues(ab)) : ''}</div>
+        <input data-f="ability" data-id="${esc(abId)}" list="abList" aria-label="Change ability" class="${abBad ? 'bad' : ''}" value="${esc(abBad ? abBad.text : '')}" placeholder="Change ability: type to search">
+        ${abBad ? '<div class="err">Pick an ability from the list</div>' : ''}</div></div>
+      <div class="section-title">${esc(h.name)}'s stats</div>
+      <table class="stats-t"><tbody>${statRows(h)}</tbody></table>
+      <div class="muted" style="font-size:12px;margin-top:6px">★1/★2/★3 = the 1-, 2- and 3-star hero. Empty = as in the starting era.</div>
+      <div class="dactions">${h.isNew ? '<button data-f="delete">Delete this hero</button>' : `<button data-f="reset" ${B.heroes[h.key] ? '' : 'disabled'}>Undo my changes to this hero</button>`}
+        <button data-f="close">Done</button></div>
+    </div></aside>`;
+}
+function bindHeroDetail(box) {
+  const k = box.dataset.hero, isNew = box.dataset.new === '1';
+  const h = isNew ? effNew(k) : effHero(k);
+  const set = (field, value, baseValue) => {
+    if (isNew) { const r = B.new_heroes[k]; if (value === undefined) delete r[field]; else r[field] = value; changed(); }
+    else setField('heroes', k, field, value, baseValue);
+  };
+  const q = s => box.querySelector(s);
+  q('[data-f=enabled]').onchange = e => set('enabled', e.target.checked, h.base && h.base.enabled);
+  q('[data-f=name]').onchange = e => set('name', e.target.value.trim() || undefined, isNew ? undefined : CAT.heroes[k].name);
+  q('[data-f=tier]').onchange = e => set('tier', +e.target.value, isNew ? undefined : h.base.tier);
+  q('[data-f=cost]').onchange = e => set('cost', +e.target.value, isNew ? undefined : h.base.cost);
+  q('[data-f=ability]').onchange = e => {
+    const id = e.target.dataset.id, t = e.target.value.trim(), a = abilityByLabel[t];
+    if (!t) { BAD.delete(id); render(); return; }
+    if (!a) { BAD.set(id, { text:e.target.value, tab:'heroes', key:k, msg:`${h.name}: "${e.target.value}" isn't an ability; pick one from the list` }); render(); return; }
+    BAD.delete(id);
+    set('ability', a, isNew ? undefined : (h.base.abilities || [])[0]);
+  };
+  q('[data-f=addAlliance]').onchange = e => { if (e.target.value) set('alliances', h.alliances.concat([e.target.value]), isNew ? undefined : h.base.alliances); };
+  box.querySelectorAll('[data-rm]').forEach(x => x.onclick = () => set('alliances', h.alliances.filter(a => a !== x.dataset.rm), isNew ? undefined : h.base.alliances));
+  box.querySelectorAll('[data-f=close]').forEach(b => b.onclick = () => { selHero = null; render(); });
+  const del = q('[data-f=delete]');
+  if (del) del.onclick = () => { if (confirm(`Delete the new hero "${h.name}"? This can't be undone.`)) { delete B.new_heroes[k]; selHero = null; order.heroes = null; changed(); } };
+  const reset = q('[data-f=reset]');
+  if (reset) reset.onclick = () => { if (confirm(`Undo all your changes to ${h.name}? It goes back to how it is in era ${B.base}.`)) { delete B.heroes[k]; for (const id of [...BAD.keys()]) if (id.startsWith('h:' + k + ':')) BAD.delete(id); changed(); } };
+  bindVals(box, { tab:'heroes', key:k, name:h.name }, (f, v) => {
+    const stats = Object.assign({}, isNew ? (B.new_heroes[k].stats || {}) : ((B.heroes[k] || {}).stats || {}));
+    const bv = isNew ? effHero(B.new_heroes[k].copy_of).stats[f] : (h.base.stats || {})[f];
+    if (v === undefined || same(v, bv)) delete stats[f]; else stats[f] = v;
+    set('stats', Object.keys(stats).length ? stats : undefined, undefined);
+  }, f => STAT_LABELS[f] || human(f));
+}
+
+function makeKey(name) {
+  let k = String(name).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 36);
+  if (!/^[a-z]/.test(k)) k = 'hero_' + k;
+  if (k.length < 3) k = (k + '_hero').replace(/^_/, '');
+  let out = k, i = 2;
+  while (CAT.heroes[out] || B.new_heroes[out]) out = k + '_' + i++;
+  return out;
+}
+let newForm = { copy:null, name:'', ident:'own', err:'' };
+function createPanel() {
+  const heroOpts = sel => Object.keys(CAT.heroes).sort((a, b) => CAT.heroes[a].name.localeCompare(CAT.heroes[b].name)).map(k => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(CAT.heroes[k].name)}</option>`).join('');
+  if (!newForm.copy) newForm.copy = Object.keys(CAT.heroes).sort((a, b) => CAT.heroes[a].name.localeCompare(CAT.heroes[b].name))[0];
+  const src = ((CAT.images || {}).heroes || {})[newForm.copy];
+  return `<aside class="detail" data-row="__create">
+    <div class="dhead"><button class="dclose" data-f="close" aria-label="Close" title="Close">✕</button>
+      <div class="over">New hero</div><div style="font-size:22px;font-weight:800;text-transform:uppercase;letter-spacing:1px;color:#fff">Create a hero</div>
+      <div class="under">from an existing one</div></div>
+    <div class="dbody">
+      <div class="dtop">
+        <span id="nPic">${src ? `<img class="dportrait" src="${esc(src)}" alt="">` : pic('heroes', newForm.copy, 'big', '')}</span>
+        <div>
+          <label class="f" for="nCopy">Copy of</label><select id="nCopy" style="width:100%">${heroOpts(newForm.copy)}</select>
+          <label class="f" for="nName" style="margin-top:10px">New hero's name</label><input id="nName" class="wide" placeholder="e.g. Sniperlord" value="${esc(newForm.name)}">
+          <div class="err" id="nErr" style="margin-top:4px">${esc(newForm.err)}</div>
+          <p class="muted" style="font-size:12px">It starts with that hero's look, portrait, sounds, ability and stats. Change anything afterwards.</p>
+        </div>
+      </div>
+      <details style="margin-top:12px" ${newForm.ident !== 'own' ? 'open' : ''}><summary>Advanced: which hero it upgrades with</summary>
+        <p class="muted" style="margin:6px 0;font-size:12px">Three copies of the same hero combine into a 2-star. Normally a new hero only combines with its own copies. Pick a hero here only if you want them to count as the same hero.</p>
+        <select id="nIdent" style="width:100%"><option value="own">Only its own copies (recommended)</option>${heroOpts(newForm.ident)}</select></details>
+      <div class="dactions"><button data-f="close">Cancel</button><button class="primary" id="nAdd">Create hero</button></div>
+    </div></aside>`;
+}
+function bindCreate(box) {
+  box.querySelectorAll('[data-f=close]').forEach(b => b.onclick = () => { selHero = null; render(); });
+  $('nCopy').onchange = e => { newForm.copy = e.target.value; const s = ((CAT.images || {}).heroes || {})[newForm.copy]; $('nPic').innerHTML = s ? `<img class="dportrait" src="${esc(s)}" alt="">` : ''; };
+  $('nName').oninput = e => { newForm.name = e.target.value; };
+  $('nName').onkeydown = e => { if (e.key === 'Enter') $('nAdd').click(); };
+  $('nIdent').onchange = e => { newForm.ident = e.target.value; };
+  $('nAdd').onclick = () => {
+    const name = $('nName').value.trim(), copy = $('nCopy').value;
+    if (!name) { newForm.err = 'Type a name for the new hero first.'; render(); $('nName').focus(); return; }
+    const key = makeKey(name), src = effHero(copy);
+    B.new_heroes[key] = { copy_of:copy, identity:newForm.ident, tier:src.tier || 1, cost:src.cost || src.tier || 1, alliances:src.alliances.slice(), name };
+    newForm = { copy, name:'', ident:'own', err:'' };
+    selHero = key; order.heroes = null;
+    changed();
+    const card = $('t-heroes').querySelector(`.hcard[data-pick="${CSS.escape(key)}"]`);
+    if (card) { card.scrollIntoView({ block:'nearest' }); card.classList.add('flash'); }
+  };
+}
+
+function renderHeroes() {
+  const all = allEff(), byKey = Object.fromEntries(all.map(h => [h.key, h]));
+  if (selHero && selHero !== '__create' && !byKey[selHero]) selHero = null;
+  if (!order.heroes) order.heroes = all.filter(h =>
+    (heroFilter.on === 'all' || (heroFilter.on === 'on') === h.enabled || (heroFilter.on === 'changed' && (h.isNew || B.heroes[h.key]))) &&
+    (heroFilter.tier === 'all' || String(h.tier) === heroFilter.tier) &&
+    (!heroFilter.q || (h.name + ' ' + h.key + ' ' + h.alliances.map(kw => { const s = slotByKeyword(kw); return s ? allianceName(s) : kw; }).join(' ')).toLowerCase().includes(heroFilter.q.toLowerCase())))
+    .sort((a, b) => (a.tier - b.tier) || (b.enabled - a.enabled) || (b.isNew - a.isNew) || a.name.localeCompare(b.name))
+    .map(h => ({ key:h.key, tier:h.tier }));
+  let lastTier = null, cards = '<button class="hcard create" data-create title="Make a new hero from an existing one"><b>+</b>Create a hero</button>';
+  const groups = [];
+  for (const { key, tier } of order.heroes) {
+    const h = byKey[key]; if (!h) continue;
+    if (tier !== lastTier) { groups.push(`<div class="tierhead">Tier ${tier}</div>`); lastTier = tier; }
+    groups.push(heroCard(h));
+  }
+  const nOn = all.filter(h => h.enabled).length;
+  const sel = selHero === '__create' ? createPanel() : selHero ? heroDetail(byKey[selHero]) : '';
+  $('t-heroes').innerHTML = `<div class="toolbar">
+    <input id="hq" class="search" type="search" placeholder="Search heroes or alliances…" aria-label="Search heroes or alliances" value="${esc(heroFilter.q)}">
+    <select id="hon" aria-label="Show"><option value="all">All heroes</option><option value="on" ${heroFilter.on === 'on' ? 'selected' : ''}>In the pool</option><option value="off" ${heroFilter.on === 'off' ? 'selected' : ''}>Not in the pool</option><option value="changed" ${heroFilter.on === 'changed' ? 'selected' : ''}>New or changed</option></select>
+    <select id="htier" aria-label="Tier"><option value="all">All tiers</option>${[1,2,3,4,5].map(t => `<option value="${t}" ${heroFilter.tier === String(t) ? 'selected' : ''}>Tier ${t}</option>`).join('')}</select>
+    <span class="muted">${nOn} in the pool. Click a hero to edit it. <b style="color:var(--gold)">●</b> cost in gold · gold line = changed · grey = not in the pool.</span></div>
+    <div class="hero-layout ${sel ? '' : 'nosel'}"><div class="hero-grid">${cards}${groups.join('')}</div>${sel}</div>${abilityDatalist()}`;
+  $('hq').oninput = e => { heroFilter.q = e.target.value; order.heroes = null; const p = e.target.selectionStart; render(); $('hq').focus(); $('hq').setSelectionRange(p, p); };
+  $('hon').onchange = e => { heroFilter.on = e.target.value; order.heroes = null; render(); };
+  $('htier').onchange = e => { heroFilter.tier = e.target.value; order.heroes = null; render(); };
+  $('t-heroes').querySelectorAll('[data-pick]').forEach(b => b.onclick = () => { selHero = selHero === b.dataset.pick ? null : b.dataset.pick; render(); });
+  $('t-heroes').querySelector('[data-create]').onclick = () => { selHero = '__create'; render(); const n = $('nName'); if (n) n.focus(); };
+  const box = $('t-heroes').querySelector('aside.detail');
+  if (box && selHero === '__create') bindCreate(box); else if (box) bindHeroDetail(box);
+}
+
+function renderAlliances() {
+  const heroes = allEff().filter(h => h.enabled);
+  const info = s => {
+    const A = CAT.alliances[s], b = base().alliances[s] || { thresholds:[], values:{} };
+    const n = heroes.filter(h => h.alliances.map(x => x.toLowerCase()).includes(A.keyword)).length;
+    return { s, A, r:B.alliances[s] || {}, b, n };
+  };
+  if (!order.alliances) order.alliances = Object.keys(CAT.alliances).map(info).filter(({ s, A, n }) =>
+    (allyFilter.show === 'all' || (allyFilter.show === 'used' && n > 0) || (allyFilter.show === 'free' && n === 0 && A.usable) || (allyFilter.show === 'changed' && B.alliances[s])) &&
+    (!allyFilter.q || (allianceName(s) + ' ' + s + ' ' + A.name).toLowerCase().includes(allyFilter.q.toLowerCase())))
+    .sort((x, y) => (y.n > 0) - (x.n > 0) || (y.A.usable - x.A.usable) || allianceName(x.s).localeCompare(allianceName(y.s))).map(x => x.s);
+  const rows = order.alliances.map(info);
+  $('t-alliances').innerHTML = `<div class="card muted">The game has a fixed set of alliances. To make a "new" one, rename an <b>unused</b> alliance and give it members (on the heroes), thresholds and numbers; it keeps that alliance's effect and icon. "Units needed" = how many different heroes switch on each level.</div>
+    <div class="toolbar"><input id="aq" placeholder="Search alliances" aria-label="Search alliances" value="${esc(allyFilter.q)}">
+      <select id="ashow" aria-label="Show"><option value="all">All alliances</option><option value="used" ${allyFilter.show === 'used' ? 'selected' : ''}>With heroes in the pool</option><option value="free" ${allyFilter.show === 'free' ? 'selected' : ''}>Unused (free to take over)</option><option value="changed" ${allyFilter.show === 'changed' ? 'selected' : ''}>Changed</option></select>
+      <span class="muted">${rows.length} shown.</span></div>
+    <div class="card scroll"><table><thead><tr><th>Alliance</th><th>Name / description</th><th>Heroes</th><th>Units needed</th><th>Values</th></tr></thead><tbody>${rows.map(({ s, A, r, b, n }) => {
+      const vals = Object.assign({}, b.values, r.values || {});
+      const th = r.thresholds || b.thresholds;
+      return `<tr data-row="${s}" data-slot="${s}" class="${A.usable ? '' : 'off'} ${B.alliances[s] ? 'changed' : ''}">
+      <td><div class="with-pic">${pic('alliances', s, 'icon', allianceName(s))}<div><b>${esc(allianceName(s))}</b>${allianceName(s) !== s ? `<div class="muted" style="font-size:11px">slot ${esc(s)}</div>` : ''}</div></div>${A.usable ? (n ? '' : '<span class="tag unused">unused</span>') : `<span class="tag no" title="${esc(A.unusable_reason)}">not usable</span>`}</td>
+      <td><input data-f="name" aria-label="Name" value="${esc(allianceName(s))}" style="width:180px"><textarea data-f="description" aria-label="Description" placeholder="Description ({s:value} shows a value)">${esc(r.description || stripTags(A.description))}</textarea><div class="preview" data-preview>${fillDesc(r.description || stripTags(A.description), vals)}</div></td>
+      <td>${n}</td>
+      <td>${th.length ? valField(`a:${s}:th`, '__th', 'Units needed', th, 'level') : '<span class="muted">—</span>'}</td>
+      <td>${Object.keys(b.values).map(p => valField(`a:${s}:${p}`, p, human(p), vals[p], 'level')).join('') || '<span class="muted">—</span>'}</td></tr>`; }).join('')}</tbody></table></div>`;
+  $('aq').oninput = e => { allyFilter.q = e.target.value; order.alliances = null; const p = e.target.selectionStart; render(); $('aq').focus(); $('aq').setSelectionRange(p, p); };
+  $('ashow').onchange = e => { allyFilter.show = e.target.value; order.alliances = null; render(); };
+  $('t-alliances').querySelectorAll('tr[data-slot]').forEach(tr => {
+    const s = tr.dataset.slot, A = CAT.alliances[s], b = base().alliances[s] || { thresholds:[], values:{} };
+    tr.querySelector('[data-f=name]').onchange = e => setField('alliances', s, 'name', e.target.value.trim() || undefined, A.name);
+    const ta = tr.querySelector('[data-f=description]');
+    ta.oninput = () => { tr.querySelector('[data-preview]').innerHTML = fillDesc(ta.value, Object.assign({}, b.values, (B.alliances[s] || {}).values || {})); };
+    ta.onchange = e => setField('alliances', s, 'description', e.target.value.trim() || undefined, stripTags(A.description));
+    bindVals(tr, { tab:'alliances', key:s, name:'Alliance ' + allianceName(s) }, (p, v) => {
+      if (p === '__th') return setField('alliances', s, 'thresholds', v, b.thresholds);
+      const vals = Object.assign({}, (B.alliances[s] || {}).values || {});
+      if (v === undefined || same(v, b.values[p])) delete vals[p]; else vals[p] = v;
+      setField('alliances', s, 'values', Object.keys(vals).length ? vals : undefined, undefined);
+    }, p => p === '__th' ? 'units needed' : human(p));
+  });
+}
+
+function renderAbilities() {
+  const used = new Set(allEff().filter(h => h.enabled).map(h => h.abilities[0]).filter(Boolean));
+  const list = [...used].filter(a => CAT.abilities[a]).sort((a, b) => abilityName(a).localeCompare(abilityName(b)));
+  $('t-abilities').innerHTML = `<div class="card muted">The main ability of every hero in the pool. A new name or description also applies to any other hero with the same ability. In descriptions, <code>{s:name}</code> shows a value; the line under the box shows how it will read.</div>
+    <div class="card scroll"><table><thead><tr><th>Ability</th><th>Name / description</th><th>Values (★1 / ★2 / ★3 = hero star level)</th></tr></thead><tbody>${list.map(a => {
+      const A = CAT.abilities[a], r = B.abilities[a] || {}, bv = (base().abilities || {})[a] || A.values, vals = Object.assign({}, bv, r.values || {});
+      return `<tr data-row="${a}" data-ab="${a}" class="${B.abilities[a] ? 'changed' : ''}"><td><div class="with-pic">${pic('abilities', a, 'icon', A.name)}<div><b>${esc(A.name)}</b><div class="muted" style="font-size:11px">${esc(A.owners.map(o => (CAT.heroes[o] || {}).name || o).join(', '))}</div></div></div></td>
+        <td><input data-f="name" aria-label="Name" value="${esc(r.name || A.name)}" style="width:180px"><textarea data-f="description" aria-label="Description">${esc(r.description || stripTags(A.description))}</textarea><div class="preview" data-preview>${fillDesc(r.description || stripTags(A.description), vals)}</div></td>
+        <td>${Object.keys(bv).map(p => valField(`b:${a}:${p}`, p, human(p), vals[p], 'star')).join('')}</td></tr>`; }).join('')}</tbody></table></div>`;
+  $('t-abilities').querySelectorAll('tr[data-ab]').forEach(tr => {
+    const a = tr.dataset.ab, A = CAT.abilities[a], bv = (base().abilities || {})[a] || A.values;
+    tr.querySelector('[data-f=name]').onchange = e => setField('abilities', a, 'name', e.target.value.trim() || undefined, A.name);
+    const ta = tr.querySelector('[data-f=description]');
+    ta.oninput = () => { tr.querySelector('[data-preview]').innerHTML = fillDesc(ta.value, Object.assign({}, bv, (B.abilities[a] || {}).values || {})); };
+    ta.onchange = e => setField('abilities', a, 'description', e.target.value.trim() || undefined, stripTags(A.description));
+    bindVals(tr, { tab:'abilities', key:a, name:abilityName(a) }, (p, v) => {
+      const vals = Object.assign({}, (B.abilities[a] || {}).values || {});
+      if (v === undefined || same(v, bv[p])) delete vals[p]; else vals[p] = v;
+      setField('abilities', a, 'values', Object.keys(vals).length ? vals : undefined, undefined);
+    });
+  });
+}
+
+function renderItems() {
+  const iv = base().item_values, pool = new Set(effPool());
+  const tierOf = k => (B.items.edits[k] || {}).tier || iv[k].tier;
+  if (!order.items) order.items = itemCandidates().filter(k =>
+    (itemFilter.on === 'all' || (itemFilter.on === 'on') === pool.has(k)) &&
+    (itemFilter.tier === 'all' || String(tierOf(k)) === itemFilter.tier) &&
+    (!itemFilter.q || (itemName(k) + ' ' + k + ' ' + (CAT.items[k].type || '')).toLowerCase().includes(itemFilter.q.toLowerCase())))
+    .sort((a, b) => (pool.has(b) - pool.has(a)) || ((tierOf(a) || 0) - (tierOf(b) || 0)) || itemName(a).localeCompare(itemName(b)));
+  const list = order.items;
+  $('t-items').innerHTML = `<div class="card toolbar"><span>Item pool: <b>${B.items.pool ? 'your own' : 'as in era ' + B.base}</b> (${pool.size} items).</span>
+    <button id="iReset" ${B.items.pool ? '' : 'disabled'}>Go back to the era's pool</button>
+    <span class="muted">Items from other eras are offered only when the starting era has their data (2019 items: eras A-D).</span></div>
+    <div class="toolbar"><input id="iq" placeholder="Search items" aria-label="Search items" value="${esc(itemFilter.q)}">
+      <select id="ion" aria-label="Show"><option value="all">All items</option><option value="on" ${itemFilter.on === 'on' ? 'selected' : ''}>In the pool</option><option value="off" ${itemFilter.on === 'off' ? 'selected' : ''}>Not in the pool</option></select>
+      <select id="itier" aria-label="Tier"><option value="all">All tiers</option>${[1,2,3,4,5].map(t => `<option ${itemFilter.tier === String(t) ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <span class="muted">${list.length} shown.</span></div>
+    <div class="card scroll"><table><thead><tr><th>Pool</th><th>Item</th><th>Tier</th><th>Values</th></tr></thead><tbody>${list.map(k => {
+      const I = CAT.items[k], e = B.items.edits[k] || {}, vals = Object.assign({}, iv[k].values, e.values || {});
+      return `<tr data-row="${k}" data-it="${k}" class="${pool.has(k) ? '' : 'off'} ${B.items.edits[k] ? 'changed' : ''}"><td><input type="checkbox" data-f="pool" aria-label="In the pool" ${pool.has(k) ? 'checked' : ''}></td>
+        <td><div class="with-pic">${pic('items', k, 'icon', I.name)}<div><input data-f="name" aria-label="Name" value="${esc(itemName(k))}" style="width:170px"><div class="muted" style="font-size:11px">${esc(human(I.type || ''))}${I.in_final ? '' : ' · 2019'}</div></div></div></td>
+        <td><select data-f="tier" aria-label="Tier">${[1,2,3,4,5].map(t => `<option ${t === tierOf(k) ? 'selected' : ''}>${t}</option>`).join('')}</select></td>
+        <td>${Object.keys(iv[k].values).map(p => valField(`i:${k}:${p}`, p, human(p), vals[p], 'other')).join('')}</td></tr>`; }).join('')}</tbody></table></div>`;
+  $('iReset').onclick = () => { B.items.pool = null; changed(); };
+  $('iq').oninput = e => { itemFilter.q = e.target.value; order.items = null; const p = e.target.selectionStart; render(); $('iq').focus(); $('iq').setSelectionRange(p, p); };
+  $('ion').onchange = e => { itemFilter.on = e.target.value; order.items = null; render(); };
+  $('itier').onchange = e => { itemFilter.tier = e.target.value; order.items = null; render(); };
+  $('t-items').querySelectorAll('tr[data-it]').forEach(tr => {
+    const k = tr.dataset.it, I = CAT.items[k];
+    const editSet = (f, v, bv) => { const e = B.items.edits; e[k] = e[k] || {}; if (v === undefined || same(v, bv)) delete e[k][f]; else e[k][f] = v; if (!Object.keys(e[k]).length) delete e[k]; changed(); };
+    tr.querySelector('[data-f=pool]').onchange = e => {
+      const p = new Set(effPool()); if (e.target.checked) p.add(k); else p.delete(k);
+      B.items.pool = [...p].sort(); if (same(B.items.pool, Object.keys(base().items).sort())) B.items.pool = null; changed();
+    };
+    tr.querySelector('[data-f=name]').onchange = e => editSet('name', e.target.value.trim() || undefined, I.name);
+    tr.querySelector('[data-f=tier]').onchange = e => editSet('tier', +e.target.value, iv[k].tier);
+    bindVals(tr, { tab:'items', key:k, name:'Item ' + itemName(k) }, (p, v) => {
+      const vals = Object.assign({}, (B.items.edits[k] || {}).values || {});
+      if (v === undefined || same(v, iv[k].values[p])) delete vals[p]; else vals[p] = v;
+      editSet('values', Object.keys(vals).length ? vals : undefined, undefined);
+    });
+  });
+}
+
+function renderLoot() {
+  const waves = Object.keys(CAT.waves).filter(w => base().loot[w]).sort((a, b) => CAT.waves[a] - CAT.waves[b]);
+  $('t-loot').innerHTML = `<div class="card muted">The chance (%) of each item tier when you beat a creep round. Each row must add up to 100.</div>
+    <div class="card"><table><thead><tr><th>Creep round</th>${[1,2,3,4,5].map(t => `<th>Tier ${t}</th>`).join('')}<th>Total</th></tr></thead><tbody>${waves.map(w => {
+      const o = B.loot[w] || base().loot[w], tot = o.reduce((a, b) => a + b, 0);
+      return `<tr data-row="${w}" data-w="${w}" class="${B.loot[w] ? 'changed' : ''}"><td><b>Round ${CAT.waves[w]}</b><div class="muted" style="font-size:11px">${esc(human(w))}</div></td>${o.map((x, i) => `<td><input type="number" min="0" max="100" data-i="${i}" data-id="l:${w}:${i}" aria-label="Round ${CAT.waves[w]} tier ${i + 1} %" value="${x}"></td>`).join('')}<td style="color:${tot === 100 ? 'var(--ok)' : 'var(--bad)'}">${tot}${tot === 100 ? '' : ' ✗'}</td></tr>`; }).join('')}</tbody></table></div>`;
+  $('t-loot').querySelectorAll('tr[data-w]').forEach(tr => tr.querySelectorAll('input').forEach(inp => inp.onchange = () => {
+    const w = tr.dataset.w, o = [...tr.querySelectorAll('input')].map(x => +x.value || 0);
+    if (same(o, base().loot[w])) delete B.loot[w]; else B.loot[w] = o; changed();
+  }));
+}
+
+function renderCheck() {
+  const v = validate();
+  const tabName = k => (TABS.find(t => t[0] === k) || [k, k])[1];
+  const item = (m, cls, word) => m.tab ? `<button class="msg ${cls}" data-go-tab="${m.tab}" data-go-key="${esc(m.key == null ? '' : m.key)}">${word}: ${esc(m.msg)}<span class="go">${esc(tabName(m.tab))} →</span></button>` : `<div class="msg ${cls}">${word}: ${esc(m.msg)}</div>`;
+  const msgs = v.E.map(m => item(m, 'e', 'Must fix')).join('') + v.W.map(m => item(m, 'w', 'Worth a look')).join('') || '<div class="msg k">No problems found.</div>';
+  $('t-check').innerHTML = `<div class="card"><b>Check</b> <span class="muted">— click a line to go to it.</span><div class="msgs">${msgs}</div>
+    <p class="muted">Red lines must be fixed before the build can be installed. Yellow lines are worth reading but allowed.</p>
+    <div class="toolbar"><button class="primary" id="exp2">Export build file</button>
+    <span>${CAT.mode === 'launcher' ? 'Then, in the launcher: <b>Hero Builder</b> → <b>Install a build</b>, and pick the <code>.uebuild.json</code> file (usually in your Downloads folder).'
+      : `Then send the <code>.uebuild.json</code> file (usually in your Downloads folder) to ${OWNER}.`}</span></div></div>
+    <div class="card"><details><summary>Show what's in the build file</summary><pre>${esc(JSON.stringify(exportObj(), null, 2))}</pre></details></div>`;
+  $('exp2').onclick = doExport;
+  $('t-check').querySelectorAll('[data-go-tab]').forEach(b => b.onclick = () => goTo(b.dataset.goTab, b.dataset.goKey === '' ? null : b.dataset.goKey));
+}
+
+// ---------------------------------------------------------------- files
+function exportObj() {
+  const o = JSON.parse(JSON.stringify(B));
+  o.items.edits = o.items.edits || {};
+  return o;
+}
+function doExport() {
+  const v = validate();
+  if (v.E.length && !confirm(`The build still has ${v.E.length} thing(s) to fix (see Check & export), so it can't be installed yet.\n\nExport it anyway, to keep working on it later?`)) return;
+  const blob = new Blob([JSON.stringify(exportObj(), null, 2)], { type:'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = (B.name || 'build').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() + '.uebuild.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  dirty = false; render();
+}
+function readFile(input, cb) {
+  const f = input.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => { try { cb(JSON.parse(r.result)); } catch (e) { alert('That file can\'t be read: ' + e.message); } input.value = ''; };
+  r.readAsText(f);
+}
+const replaceOk = what => !dirty || confirm(`${what}? Your current changes haven't been exported and will be replaced.\n\n(Click Cancel, then Export build, to keep them.)`);
+$('catFile').onchange = e => readFile(e.target, d => {
+  if (d.format !== 'underlords-hero-builder-catalog') { alert('That isn\'t a Hero Builder catalog.'); return; }
+  CAT = d; if (!B) B = newBuild('F'); tab = 'build'; render();
+});
+$('buildFile').onchange = e => readFile(e.target, d => {
+  if (d.format !== 'underlords-era-build' || d.version !== 1) { alert('That isn\'t a Hero Builder build file (.uebuild.json).'); return; }
+  if (!CAT) { alert('Open a catalog first.'); return; }
+  if (!CAT.eras[d.base]) { alert(`This build starts from era ${d.base}, which isn't installed on this PC.\n\nInstall era ${d.base} in the Underlords Eras launcher, then open the Hero Builder again.`); return; }
+  if (!replaceOk('Open this build')) return;
+  B = fromFile(d); BAD.clear(); openStats.clear(); selHero = null; order = {}; dirty = false; restoreOffer = null; save(); tab = 'build'; render();
+});
+$('newBuild').onclick = () => {
+  if (!CAT) { alert('Open a catalog first.'); return; }
+  if (!replaceOk('Start a new build')) return;
+  B = newBuild(B ? B.base : 'F'); BAD.clear(); openStats.clear(); selHero = null; order = {}; dirty = false; restoreOffer = null; save(); tab = 'build'; render();
+};
+$('exportBtn').onclick = doExport;
+$('tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) goTab(b.dataset.tab); };
+document.querySelector('main').addEventListener('click', e => { const b = e.target.closest('[data-next]'); if (b) goTab(b.dataset.next); });
+window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+// ?catalog=<url>&build=<url>: load files directly when the page is served over http (testing, sharing a link)
+(async () => {
+  const q = new URLSearchParams(location.search);
+  const emb = $('embeddedCatalog').textContent.trim();
+  if (emb.startsWith('{')) {
+    try { CAT = JSON.parse(emb); } catch (e) { console.error('embedded catalog', e); }
+  }
+  if (!CAT && window.HB_CATALOG && window.HB_CATALOG.format === 'underlords-hero-builder-catalog') CAT = window.HB_CATALOG;
+  if (CAT) { B = newBuild('F'); $('catBtn').style.display = 'none'; }
+  try {
+    if (q.get('catalog')) { CAT = await (await fetch(q.get('catalog'))).json(); B = newBuild('F'); }
+    if (q.get('build') && CAT) B = fromFile(await (await fetch(q.get('build'))).json());
+  } catch (e) { console.error(e); }
+  if (CAT && !q.get('build')) { const s = loadSaved(); if (s && hasChanges(s.build)) restoreOffer = s; }
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+{
+  "format": "underlords-era-build",
+  "version": 1,
+  "name": "Sniper Party",
+  "author": "Claude (test build)",
+  "description": "Test build for the Hero Builder: a new hero with its own identity and portrait, a renamed borrowed ability, a cost that differs from the tier, a renamed alliance slot, an item rename and changed loot odds.",
+  "base": "F",
+  "heroes": {
+    "axe": { "tier": 1, "cost": 3, "name": "Axe the Bold" },
+    "sniper": { "enabled": true, "tier": 2, "cost": 2 }
+  },
+  "new_heroes": {
+    "sniperlord": {
+      "copy_of": "sniper", "identity": "own",
+      "tier": 1, "cost": 2, "alliances": ["hunter", "elf"],
+      "name": "Sniperlord", "ability": "lina_laguna_blade",
+      "stats": { "health": [700, 1400, 2900] }
+    }
+  },
+  "alliances": {
+    "Elf": { "name": "Spike Squad", "thresholds": [1, 2],
+             "description": "All Spike Squad units have a {s:proc_chance}% chance to gain +{s:evasion_bonus}% Evasion and +{s:attack_speed} Attack Speed for {s:buff_duration} seconds when attacked." },
+    "Knight": { "name": "Paladin" }
+  },
+  "abilities": {
+    "lina_laguna_blade": { "name": "Sniper Laser",
+                           "description": "Fires a searing laser, dealing {s:damage} damage to a single unit and setting them on fire for {s:fire_duration} seconds." }
+  },
+  "items": { "pool": null, "edits": { "claymore_new": { "name": "Big Sword" } } },
+  "loot": { "creep_wave_1": [80, 20, 0, 0, 0] }
+}

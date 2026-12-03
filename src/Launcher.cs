@@ -120,6 +120,44 @@ namespace UnderlordsEras
             return null;
         }
 
+        // The signed-in Steam user's account ID (the game identifies players by it), or 0.
+        public static uint ActiveAccount()
+        {
+            try
+            {
+                using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam\ActiveProcess"))
+                {
+                    var v = k == null ? null : k.GetValue("ActiveUser");
+                    if (v is int) return unchecked((uint)(int)v);
+                }
+            }
+            catch { }
+            return 0;
+        }
+
+        // The signed-in user's Steam display name (from Steam's loginusers.vdf), or null.
+        public static string PersonaName()
+        {
+            var sp = SteamPath();
+            if (sp == null) return null;
+            try
+            {
+                var t = File.ReadAllText(Path.Combine(sp, @"config\loginusers.vdf"));
+                var acct = ActiveAccount();
+                string first = null;
+                foreach (Match m in Regex.Matches(t, "\"(\\d+)\"\\s*\\{([^}]*)\\}"))
+                {
+                    var pn = Regex.Match(m.Groups[2].Value, "\"PersonaName\"\\s+\"([^\"]*)\"");
+                    if (!pn.Success) continue;
+                    if (first == null) first = pn.Groups[1].Value;
+                    ulong id;
+                    if (acct != 0 && ulong.TryParse(m.Groups[1].Value, out id) && (uint)(id & 0xFFFFFFFF) == acct) return pn.Groups[1].Value;
+                }
+                return first;
+            }
+            catch { return null; }
+        }
+
         public static bool IsRunning() { return Process.GetProcessesByName("steam").Length > 0; }
         public static bool GameRunning() { return Process.GetProcessesByName("underlords").Length > 0; }
 
@@ -329,7 +367,7 @@ namespace UnderlordsEras
 
     public static class Updater
     {
-        public const string CurrentVersion = "1.0.1";
+        public const string CurrentVersion = "1.3.0";
         public const string Repo = "D1LLeX/Underlords-Eras";     // public repo that holds the launcher releases
         public const string ZipName = "Underlords-Eras.zip";       // release asset name
 
@@ -857,79 +895,512 @@ namespace UnderlordsEras
         }
     }
 
+    // ------------------------------------------------------------------ Hero Builder (advanced features)
+    // The editor and tools ship in HeroBuilder\ (Python's official portable package + our scripts).
+    // Everything the tools read comes from this PC: the player's Underlords install and the era builds
+    // this launcher downloaded. The original game files are backed up before anything is changed.
+    public class CustomBuild { public string Name, Base, Author; }
+
+    public static class HeroBuilder
+    {
+        public static string Home { get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "HeroBuilder"); } }
+        public static string Python { get { return Path.Combine(Home, @"python\python.exe"); } }
+        static string Tool(string name) { return Path.Combine(Home, @"tools\herobuilder\" + name); }
+        public static string Data { get { return Path.Combine(Settings.Dir, "HeroBuilder"); } }
+        public static string EditorDir { get { return Path.Combine(Data, "editor"); } }
+        public static string Editor { get { return Path.Combine(EditorDir, "builder.html"); } }
+        static string ConfigPath { get { return Path.Combine(Data, "config.json"); } }
+
+        public static bool Available { get { return File.Exists(Python) && File.Exists(Tool("apply.py")); } }
+
+        public static bool Enabled
+        {
+            get { return Settings.Get("AdvancedFeatures", "0") == "1"; }
+            set { Settings.Set("AdvancedFeatures", value ? "1" : "0"); }
+        }
+
+        static List<Era> InstalledEras(params string[] ids)
+        {
+            return ids.Select(id => Eras.All.First(x => x.Id == id)).Where(Builds.Installed).ToList();
+        }
+
+        public static string WriteConfig()
+        {
+            var game = Steam.UnderlordsInstall();
+            if (game == null) throw new Exception("Dota Underlords isn't installed in Steam.");
+            var eraBuilds = new Dictionary<string, object>();
+            foreach (var e in InstalledEras("A", "B", "C", "D", "E")) eraBuilds[e.Id] = Builds.FolderOf(e);
+            var cfg = new Dictionary<string, object>
+            {
+                { "game", game },
+                { "originals", Path.Combine(Data, "originals") },
+                { "work", Path.Combine(Data, "work") },
+                { "out", EditorDir },
+                { "era_builds", eraBuilds },
+                { "image_builds", InstalledEras("E", "BETA", "D", "C", "B", "A").Select(Builds.FolderOf).ToArray() },
+                { "hero_asset_builds", InstalledEras("BETA", "D").Select(Builds.FolderOf).ToArray() },
+            };
+            Directory.CreateDirectory(Data);
+            File.WriteAllText(ConfigPath, new JavaScriptSerializer().Serialize(cfg), new UTF8Encoding(false));
+            return ConfigPath;
+        }
+
+        static string Quote(string s) { return "\"" + s.Replace("\"", "\\\"") + "\""; }
+
+        // Runs one of the tools with the bundled Python; every output line goes to onLine. Returns the exit code.
+        public static int Run(string tool, string[] args, Action<string> onLine)
+        {
+            return RunScript(Tool(tool), args, onLine);
+        }
+
+        // Same, for a script anywhere under HeroBuilder\tools (e.g. "lan_patch.py").
+        public static int RunInTools(string relPath, string[] args, Action<string> onLine)
+        {
+            return RunScript(Path.Combine(Home, "tools", relPath), args, onLine);
+        }
+
+        static int RunScript(string script, string[] args, Action<string> onLine)
+        {
+            var cfg = WriteConfig();
+            var psi = new ProcessStartInfo(Python)
+            {
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8, WorkingDirectory = Home,
+                Arguments = "-I -u -X utf8 " + Quote(script) + string.Concat(args.Select(a => " " + Quote(a))),
+            };
+            psi.EnvironmentVariables["UE_CONFIG"] = cfg;
+            using (var p = new Process { StartInfo = psi })
+            {
+                p.OutputDataReceived += (s, e) => { if (e.Data != null && onLine != null) onLine(e.Data); };
+                p.ErrorDataReceived += (s, e) => { if (e.Data != null && onLine != null) onLine(e.Data); };
+                p.Start();
+                p.BeginOutputReadLine(); p.BeginErrorReadLine();
+                p.WaitForExit();
+                return p.ExitCode;
+            }
+        }
+
+        // The editor is made again when the installed eras or the tools change.
+        static string Signature()
+        {
+            var eras = string.Join(",", Eras.All.Where(e => !e.IsFinal && Builds.Installed(e)).Select(e => e.Id).ToArray());
+            return Updater.CurrentVersion + "|" + eras + "|" + File.GetLastWriteTimeUtc(Tool("builder.html")).Ticks + "|" + File.GetLastWriteTimeUtc(Tool("catalog.py")).Ticks;
+        }
+        static string SignatureFile { get { return Path.Combine(EditorDir, "made-for.txt"); } }
+        public static bool EditorReady
+        {
+            get { try { return File.Exists(Editor) && File.Exists(SignatureFile) && File.ReadAllText(SignatureFile) == Signature(); } catch { return false; } }
+        }
+        public static void MarkEditorReady() { File.WriteAllText(SignatureFile, Signature()); }
+
+        // The custom build installed in the player's game, or null for the normal game.
+        public static CustomBuild Installed()
+        {
+            var game = Steam.UnderlordsInstall();
+            if (game == null) return null;
+            var m = Path.Combine(game, @"game\dac_mods\underlords-build-installed.json");
+            if (!File.Exists(m)) return null;
+            try
+            {
+                var d = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(m));
+                object n, b, a;
+                d.TryGetValue("name", out n); d.TryGetValue("base", out b); d.TryGetValue("author", out a);
+                return new CustomBuild { Name = (n as string) ?? "(no name)", Base = b as string, Author = a as string };
+            }
+            catch { return new CustomBuild { Name = "(unknown)" }; }
+        }
+
+        public const string Warning =
+            "Advanced features add the Hero Builder: make your own version of Dota Underlords (heroes, costs, alliances, " +
+            "abilities, items) and install it into the game on this PC.\n\n" +
+            "Please read first:\n" +
+            "• It changes Dota Underlords' files on your PC. Valve's Steam Subscriber Agreement may not allow that, " +
+            "so you use it at your own risk.\n" +
+            "• Custom builds are for offline play against bots. The normal game must be restored before playing online; " +
+            "the launcher reminds you and does it for you.\n" +
+            "• You can turn this off again at any time.\n\n" +
+            "Turn on advanced features?";
+    }
+
+    public class HeroBuilderWindow : Window
+    {
+        readonly MainWindow main;
+        readonly TextBlock state;
+        readonly TextBox log;
+        readonly WrapPanel buttons;
+        bool busy;
+
+        public HeroBuilderWindow(MainWindow main)
+        {
+            this.main = main; Owner = main;
+            Title = "Hero Builder"; Width = 760; Height = 640; MinWidth = 420; MinHeight = 380;
+            Background = Look.Bg; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            var dock = new DockPanel { Margin = new Thickness(22, 18, 22, 18) };
+            Content = dock;
+            var head = new StackPanel();
+            DockPanel.SetDock(head, Dock.Top);
+            head.Children.Add(new TextBlock { Text = "HERO BUILDER", FontFamily = Look.Headline, FontSize = 36, Foreground = Look.Gold });
+            head.Children.Add(new TextBlock
+            {
+                Text = "Make your own version of the game: heroes, costs, tiers, alliances, abilities, items and loot. Then install it here and play it offline against bots.",
+                FontFamily = Look.Body, FontSize = 14, Foreground = Look.Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 14),
+            });
+            state = new TextBlock { FontFamily = Look.Body, FontSize = 15, Foreground = Look.Text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) };
+            head.Children.Add(state);
+            buttons = new WrapPanel();
+            head.Children.Add(buttons);
+            head.Children.Add(new TextBlock
+            {
+                Text = "1. OPEN THE EDITOR: it opens in your web browser. Make your changes, then click Export build; your browser saves a .uebuild.json file (usually in Downloads).\n" +
+                       "2. INSTALL A BUILD: pick that file (or one a friend sent you). Then PLAY IT.\n" +
+                       "3. RESTORE NORMAL GAME puts the original files back. The launcher also offers this before you play online.",
+                FontFamily = Look.Body, FontSize = 13, Foreground = Look.Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 14, 0, 0),
+            });
+            dock.Children.Add(head);
+            log = new TextBox
+            {
+                IsReadOnly = true, FontFamily = new FontFamily("Consolas"), FontSize = 12, Background = Look.Card, Foreground = Look.Text,
+                BorderThickness = new Thickness(0), Padding = new Thickness(8), Margin = new Thickness(0, 14, 0, 0),
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, TextWrapping = TextWrapping.Wrap,
+            };
+            dock.Children.Add(log);
+            Refresh();
+        }
+
+        void Refresh()
+        {
+            var b = HeroBuilder.Installed();
+            state.Text = b == null
+                ? "Your game: the normal game (era F). Online play works as usual."
+                : string.Format("Your game: custom build “{0}” (starts from era {1}{2}). Play it offline; restore the normal game before playing online.",
+                                b.Name, b.Base, string.IsNullOrEmpty(b.Author) ? "" : ", by " + b.Author);
+            buttons.Children.Clear();
+            AddButton("OPEN THE EDITOR", true, OpenEditor);
+            AddButton("INSTALL A BUILD", false, InstallBuild);
+            if (b != null)
+            {
+                AddButton("PLAY IT", true, () => main.PlayCustom());
+                AddButton("RESTORE NORMAL GAME", false, RestoreClicked);
+            }
+        }
+
+        void AddButton(string text, bool primary, Action action)
+        {
+            var btn = Look.MakeButton(text, primary);
+            btn.Margin = new Thickness(0, 0, 8, 8);
+            btn.Click += (s, e) => { if (busy) MessageBox.Show(this, "Please wait, the Hero Builder is still working.", "Hero Builder"); else action(); };
+            buttons.Children.Add(btn);
+        }
+
+        void Log(string line)
+        {
+            Dispatcher.BeginInvoke(new Action(() => { log.AppendText(line + "\r\n"); log.ScrollToEnd(); }));
+        }
+
+        async Task<bool> RunTool(string tool, params string[] args)
+        {
+            busy = true; Cursor = System.Windows.Input.Cursors.Wait;
+            var code = -1;
+            try { code = await Task.Run(() => HeroBuilder.Run(tool, args, Log)); }
+            catch (Exception ex) { Log("Error: " + ex.Message); }
+            busy = false; Cursor = null;
+            return code == 0;
+        }
+
+        async Task<bool> Backup()
+        {
+            Log("Checking your game files...");
+            if (await RunTool("apply.py", "backup")) return true;
+            MessageBox.Show(this, "Your game files couldn't be backed up, so nothing was changed. The messages in this window say why.", "Hero Builder");
+            return false;
+        }
+
+        async void OpenEditor()
+        {
+            if (!HeroBuilder.EditorReady)
+            {
+                if (!await Backup()) return;
+                Log("Preparing the editor from your game files. This takes about a minute the first time...");
+                if (!await RunTool("catalog.py"))
+                {
+                    MessageBox.Show(this, "The editor couldn't be prepared. The messages in this window say why.", "Hero Builder");
+                    return;
+                }
+                HeroBuilder.MarkEditorReady();
+                Log("The editor is ready.");
+            }
+            Log("Opening the editor in your web browser.");
+            Steam.Open(HeroBuilder.Editor);
+        }
+
+        async void InstallBuild()
+        {
+            var downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+            var dlg = new OpenFileDialog
+            {
+                Title = "Choose a Hero Builder build",
+                Filter = "Hero Builder builds (*.uebuild.json)|*.uebuild.json|All files (*.*)|*.*",
+                InitialDirectory = Directory.Exists(downloads) ? downloads : null,
+            };
+            if (dlg.ShowDialog(this) != true) return;
+            if (Steam.GameRunning()) { MessageBox.Show(this, "Close Dota Underlords first, then try again.", "Hero Builder"); return; }
+            if (!await Backup()) return;
+            Log("Installing " + Path.GetFileName(dlg.FileName) + "...");
+            var ok = await RunTool("apply.py", "install", dlg.FileName);
+            Refresh();
+            if (!ok)
+            {
+                MessageBox.Show(this, "The build couldn't be installed. The lines starting with ERROR in this window say why. Your game wasn't changed.", "Hero Builder");
+                return;
+            }
+            if (MessageBox.Show(this, "Installed. Play it now?\n\nIn the game choose Play › Standard › Bot Match, with a normal difficulty (not Hardcore XP).",
+                                "Hero Builder", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+                main.PlayCustom();
+        }
+
+        async void RestoreClicked()
+        {
+            if (Steam.GameRunning()) { MessageBox.Show(this, "Close Dota Underlords first, then try again.", "Hero Builder"); return; }
+            Log("Restoring the normal game...");
+            var ok = await RunTool("apply.py", "restore");
+            Refresh();
+            MessageBox.Show(this, ok ? "The normal game is back. Online play works as usual."
+                                     : "Restoring didn't work. In Steam, right-click Dota Underlords › Properties › Installed Files › Verify integrity of game files.",
+                            "Hero Builder");
+        }
+    }
+
+    // An in-game style popup: dims the launcher window and shows a framed panel with a title in the game's headline font.
+    public class GameDialog : Window
+    {
+        public string Result;   // the label of the button pressed, or null (Esc)
+        public readonly Border Panel;
+        public static readonly Brush WarningBrush = new SolidColorBrush(Color.FromRgb(0xF0, 0x5A, 0x3C));
+
+        public static string Ask(Window owner, string title, string text, Brush titleBrush, params string[] buttons)
+        {
+            var d = new GameDialog(owner, title, text, titleBrush, buttons);
+            d.ShowDialog();
+            return d.Result;
+        }
+
+        public GameDialog(Window owner, string title, string text, Brush titleBrush, string[] buttons)
+        {
+            WindowStyle = WindowStyle.None; AllowsTransparency = true; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false;
+            Background = new SolidColorBrush(Color.FromArgb(0xB4, 0x05, 0x03, 0x08));
+            Title = title;
+            if (owner != null && owner.IsLoaded)
+            {
+                Owner = owner;
+                WindowStartupLocation = WindowStartupLocation.Manual;
+                if (owner.WindowState == WindowState.Maximized)
+                {
+                    var wa = SystemParameters.WorkArea;
+                    Left = wa.Left; Top = wa.Top; Width = wa.Width; Height = wa.Height;
+                }
+                else { Left = owner.Left; Top = owner.Top; Width = owner.ActualWidth; Height = owner.ActualHeight; }
+            }
+            else { WindowStartupLocation = WindowStartupLocation.CenterScreen; Width = 760; Height = 560; }
+
+            var stack = new StackPanel();
+            stack.Children.Add(new TextBlock
+            {
+                Text = title.ToUpper(), FontFamily = Look.Headline, FontSize = 44, Foreground = titleBrush ?? Look.Gold,
+                HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap,
+                Effect = new DropShadowEffect { BlurRadius = 10, ShadowDepth = 2, Opacity = 0.7 },
+            });
+            var accent = (titleBrush as SolidColorBrush) != null ? ((SolidColorBrush)titleBrush).Color : Color.FromRgb(0xE8, 0xC1, 0x5A);
+            var fade = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
+            fade.GradientStops.Add(new GradientStop(Color.FromArgb(0, accent.R, accent.G, accent.B), 0));
+            fade.GradientStops.Add(new GradientStop(accent, 0.5));
+            fade.GradientStops.Add(new GradientStop(Color.FromArgb(0, accent.R, accent.G, accent.B), 1));
+            stack.Children.Add(new Border { Height = 2, Background = fade, Margin = new Thickness(0, 6, 0, 18) });
+            stack.Children.Add(new TextBlock
+            {
+                Text = text, FontFamily = Look.Body, FontSize = 15, Foreground = Look.Text, TextWrapping = TextWrapping.Wrap, LineHeight = 22,
+            });
+            var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 24, 0, 0) };
+            for (var i = 0; i < buttons.Length; i++)
+            {
+                var label = buttons[i];
+                var b = Look.MakeButton(label, i == 0);
+                b.Margin = new Thickness(6, 0, 6, 0);
+                b.Click += (s, e) => { Result = label; Close(); };
+                if (i == 0) b.IsDefault = true;
+                row.Children.Add(b);
+            }
+            stack.Children.Add(row);
+
+            var bg = new LinearGradientBrush(Color.FromRgb(0x2C, 0x23, 0x36), Color.FromRgb(0x15, 0x11, 0x1A), 90);
+            Panel = new Border
+            {
+                Child = stack, Background = bg, BorderBrush = new SolidColorBrush(accent), BorderThickness = new Thickness(2),
+                CornerRadius = new CornerRadius(6), Padding = new Thickness(34, 26, 34, 26), MaxWidth = 600,
+                Margin = new Thickness(20), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                Effect = new DropShadowEffect { BlurRadius = 40, ShadowDepth = 0, Opacity = 0.9, Color = Colors.Black },
+            };
+            Content = new Grid { Children = { Panel } };
+            KeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Escape) { Result = null; Close(); } };
+        }
+    }
+
     public class MainWindow : Window
     {
         readonly List<EraCard> cards = new List<EraCard>();
         readonly TextBlock steamInfo, folderInfo;
 
+        public const double CardSpace = 350;    // EraCard width 330 + margins
+
         public MainWindow()
         {
             Look.LoadGameFonts();
-            Title = "Underlords Eras " + Updater.CurrentVersion; Width = 1110; Height = 860; MinWidth = 420; MinHeight = 400;
-            Background = Look.Bg; WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            var dock = new DockPanel();
-            Content = dock;
+            Title = "Underlords Eras " + Updater.CurrentVersion;
+            Background = Look.Bg;
+            // no title bar: the window keeps its resize edges; the header drags it; CLOSE is in the footer
+            WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.CanResize;
+            System.Windows.Shell.WindowChrome.SetWindowChrome(this, new System.Windows.Shell.WindowChrome
+            {
+                CaptionHeight = 0, ResizeBorderThickness = new Thickness(6), GlassFrameThickness = new Thickness(0),
+                CornerRadius = new CornerRadius(0), UseAeroCaptionButtons = false,
+            });
+            // start wide enough for three columns of cards, and as tall as the cards need (up to the screen)
+            var wa = SystemParameters.WorkArea;
+            Width = Math.Min(3 * CardSpace + 20 + SystemParameters.VerticalScrollBarWidth + 4, wa.Width);
+            MinWidth = 420; MinHeight = 400; MaxHeight = wa.Height;
+            SizeToContent = SizeToContent.Height;
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Left = wa.Left + (wa.Width - Width) / 2; Top = wa.Top;
+            ContentRendered += (s, e) =>
+            {
+                SizeToContent = SizeToContent.Manual; MaxHeight = double.PositiveInfinity;
+                Left = wa.Left + (wa.Width - ActualWidth) / 2; Top = wa.Top + Math.Max(0, (wa.Height - ActualHeight) / 2);
+            };
 
-            var head = new StackPanel { Margin = new Thickness(20, 16, 20, 4) };
+            var root = new Grid { ClipToBounds = true };
+            var frame = new Border { BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x31, 0x44)), BorderThickness = new Thickness(1) };
+            var dock = new DockPanel();
+            frame.Child = dock;
+            root.Children.Add(frame);
+            Content = root;
+
+            var head = new StackPanel { Margin = new Thickness(20, 16, 20, 4), Background = Brushes.Transparent };
+            head.MouseLeftButtonDown += (s, e) =>
+            {
+                if (e.ClickCount == 2) WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+                else if (e.ButtonState == System.Windows.Input.MouseButtonState.Pressed) { try { DragMove(); } catch { } }
+            };
             DockPanel.SetDock(head, Dock.Top);
             head.Children.Add(new TextBlock { Text = "UNDERLORDS ERAS", FontFamily = Look.Headline, FontSize = 40, Foreground = Look.Gold });
             head.Children.Add(new TextBlock { Text = "Pick a moment in Dota Underlords history. Install it once, then press Play. Old eras play offline against bots.",
-                                              FontFamily = Look.Body, FontSize = 14, Foreground = Look.Dim, TextWrapping = TextWrapping.Wrap });
+                                              FontFamily = Look.Body, FontSize = 14, Foreground = Look.Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 150, 0) });
             updateBar = new Border { Background = new SolidColorBrush(Color.FromRgb(0x3A, 0x31, 0x44)), CornerRadius = new CornerRadius(8),
-                                     Padding = new Thickness(14, 8, 14, 8), Margin = new Thickness(0, 10, 0, 0), Visibility = Visibility.Collapsed };
-            var ub = new DockPanel();
-            updateButton = Look.MakeButton("UPDATE", true); updateButton.Click += (s, e) => DoUpdate();
-            DockPanel.SetDock(updateButton, Dock.Right);
-            ub.Children.Add(updateButton);
+                                     Padding = new Thickness(14, 8, 14, 8), Margin = new Thickness(0, 10, 150, 0), Visibility = Visibility.Collapsed };
             updateText = new TextBlock { FontFamily = Look.Body, FontSize = 14, Foreground = Look.Text, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
-            ub.Children.Add(updateText);
-            updateBar.Child = ub;
+            updateBar.Child = updateText;
             head.Children.Add(updateBar);
             dock.Children.Add(head);
 
             var foot = new DockPanel { Margin = new Thickness(20, 6, 20, 12), LastChildFill = false };
             DockPanel.SetDock(foot, Dock.Bottom);
-            var left = new StackPanel();
-            steamInfo = new TextBlock { FontFamily = Look.Body, FontSize = 12.5, Foreground = Look.Dim };
-            folderInfo = new TextBlock { FontFamily = Look.Body, FontSize = 12.5, Foreground = Look.Dim };
+            var left = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            steamInfo = new TextBlock { FontFamily = Look.Body, FontSize = 12.5, Foreground = Look.Dim, TextWrapping = TextWrapping.Wrap };
+            folderInfo = new TextBlock { FontFamily = Look.Body, FontSize = 12.5, Foreground = Look.Dim, TextWrapping = TextWrapping.Wrap };
             left.Children.Add(steamInfo); left.Children.Add(folderInfo);
-            DockPanel.SetDock(left, Dock.Left);
-            foot.Children.Add(left);
-            var right = new StackPanel { Orientation = Orientation.Horizontal };
-            DockPanel.SetDock(right, Dock.Right);
+            var right = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
+            heroButton = Look.MakeButton("HERO BUILDER", true); heroButton.Click += (s, e) => OpenHeroBuilder(); right.Children.Add(heroButton);
+            lanButton = Look.MakeButton("LAN PLAY", true); lanButton.Click += (s, e) => OpenLan(); right.Children.Add(lanButton);
+            advancedButton = Look.MakeButton("ADVANCED", false); advancedButton.Click += (s, e) => ToggleAdvanced(); right.Children.Add(advancedButton);
             var help = Look.MakeButton("HELP", false); help.Click += (s, e) => OpenHelp(); right.Children.Add(help);
             var folder = Look.MakeButton("INSTALL FOLDER", false); folder.Click += (s, e) => ChangeFolder(); right.Children.Add(folder);
             var upd = Look.MakeButton("CHECK FOR UPDATES", false); upd.Click += (s, e) => CheckForUpdates(false); right.Children.Add(upd);
-            foot.Children.Add(right);
+            var close = Look.MakeButton("CLOSE", false);
+            close.Background = new SolidColorBrush(Color.FromRgb(0xC6, 0x28, 0x28)); close.Foreground = Brushes.White; close.Margin = new Thickness(0);
+            close.Click += (s, e) => Close();
+            right.Children.Add(close);
+            foreach (Button b in right.Children) b.Margin = new Thickness(8, 4, 0, 4);
+            var footGrid = new Grid();
+            footGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            footGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(left, 0); Grid.SetColumn(right, 1);
+            footGrid.Children.Add(left); footGrid.Children.Add(right);
+            foot.LastChildFill = true;
+            foot.Children.Add(footGrid);
             dock.Children.Add(foot);
 
             var wrap = new WrapPanel { Margin = new Thickness(10), HorizontalAlignment = HorizontalAlignment.Center };
             foreach (var e in Eras.All) { var c = new EraCard(e, this); cards.Add(c); wrap.Children.Add(c); }
             dock.Children.Add(new ScrollViewer { Content = wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
 
+            root.Children.Add(MakeRibbon());
+
             UpdateFooter();
             var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
             t.Tick += (s, e) => UpdateFooter();
             t.Start();
             Updater.CleanUp();
-            ContentRendered += (s, e) => CheckForUpdates(!AutoConfirmUpdate);
+            ContentRendered += (s, e) => CheckForUpdates(true);
+            // a LAN host's patched server.dll left behind (launcher closed during the match): put it back
+            ContentRendered += (s, e) =>
+            {
+                if (Lan.Patched && HeroBuilder.Available && !Steam.GameRunning()) Task.Run(() => Lan.Restore(null));
+            };
             Closing += (s, e) =>
             {
-                if (AnyBusy() && MessageBox.Show(this, "A download is still running. Stop it and close?", "Underlords Eras", MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+                if (AnyBusy() && GameDialog.Ask(this, "Still downloading", "A download is still running. Stop it and close the launcher?", GameDialog.WarningBrush, "STOP AND CLOSE", "KEEP RUNNING") != "STOP AND CLOSE")
                     e.Cancel = true;
             };
         }
 
         public static bool AutoConfirmUpdate;   // --update-yes (testing)
+        Button heroButton, advancedButton, lanButton;
         readonly Border updateBar;
         readonly TextBlock updateText;
-        readonly Button updateButton;
+        Border ribbon;
         ReleaseInfo pending;
         bool updating;
 
+        // The pulsing "UPDATES AVAILABLE" ribbon across the top-right corner.
+        FrameworkElement MakeRibbon()
+        {
+            var bg = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
+            bg.GradientStops.Add(new GradientStop(Color.FromRgb(0xF6, 0xD7, 0x7A), 0));
+            bg.GradientStops.Add(new GradientStop(Color.FromRgb(0xE8, 0xB4, 0x3C), 0.55));
+            bg.GradientStops.Add(new GradientStop(Color.FromRgb(0xB8, 0x80, 0x1E), 1));
+            var glow = new DropShadowEffect { Color = Color.FromRgb(0xFF, 0xC8, 0x50), BlurRadius = 8, ShadowDepth = 0, Opacity = 0.95 };
+            var scale = new ScaleTransform(1, 1);
+            var tg = new TransformGroup();
+            tg.Children.Add(scale);
+            tg.Children.Add(new RotateTransform(45));
+            ribbon = new Border
+            {
+                Width = 320, Height = 40, Background = bg, Cursor = System.Windows.Input.Cursors.Hand,
+                BorderBrush = new SolidColorBrush(Color.FromArgb(0x90, 0x40, 0x28, 0x00)), BorderThickness = new Thickness(0, 2, 0, 2),
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
+                // centre of the ribbon 78 px in from the corner, so the text sits across it
+                Margin = new Thickness(0, 78 - 20, 78 - 160, 0),
+                RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = tg, Effect = glow,
+                ToolTip = "A new version of Underlords Eras is available. Click to update.",
+                Visibility = Visibility.Collapsed,
+                Child = new TextBlock
+                {
+                    Text = "UPDATES AVAILABLE", FontFamily = Look.Headline, FontSize = 16, Foreground = new SolidColorBrush(Color.FromRgb(0x24, 0x14, 0x00)),
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                },
+            };
+            var pulse = new System.Windows.Media.Animation.DoubleAnimation(6, 30, TimeSpan.FromSeconds(0.85))
+            { AutoReverse = true, RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever };
+            glow.BeginAnimation(DropShadowEffect.BlurRadiusProperty, pulse);
+            var grow = new System.Windows.Media.Animation.DoubleAnimation(1, 1.06, TimeSpan.FromSeconds(0.85))
+            { AutoReverse = true, RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever };
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
+            ribbon.MouseLeftButtonUp += (s, e) => PromptUpdate();
+            return ribbon;
+        }
+
         public bool AnyBusy() { return updating || cards.Any(c => c.Busy); }
 
-        // quiet = the automatic check at start: no message unless there's an update
+        // quiet = the automatic check at start: show the ribbon if there's an update, nothing else
         async void CheckForUpdates(bool quiet)
         {
             if (updating) return;
@@ -939,25 +1410,34 @@ namespace UnderlordsEras
             if (Updater.IsNewer(r))
             {
                 pending = r;
-                updateText.Text = "Version " + r.Version + " of Underlords Eras is available (you have " + Updater.CurrentVersion + ").";
-                updateButton.Visibility = Visibility.Visible;
-                updateBar.Visibility = Visibility.Visible;
-                if (!quiet) DoUpdate();
+                ribbon.Visibility = Visibility.Visible;
+                if (AutoConfirmUpdate) DoUpdate();
+                else if (!quiet) PromptUpdate();
                 return;
             }
             if (quiet) return;
-            if (error != null) MessageBox.Show(this, "Couldn't check for updates. Check your internet connection and try again.\n\n(" + error + ")", "Underlords Eras");
-            else MessageBox.Show(this, "You have the latest version (" + Updater.CurrentVersion + ").", "Underlords Eras");
+            if (error != null) GameDialog.Ask(this, "No connection", "Couldn't check for updates. Check your internet connection and try again.\n\n(" + error + ")", GameDialog.WarningBrush, "OK");
+            else GameDialog.Ask(this, "Up to date", "You have the latest version of Underlords Eras (" + Updater.CurrentVersion + ").", null, "OK");
+        }
+
+        void PromptUpdate()
+        {
+            if (pending == null || updating) return;
+            if (cards.Any(c => c.Busy)) { GameDialog.Ask(this, "Please wait", "An era is still downloading. Update when it has finished.", null, "OK"); return; }
+            var notes = (pending.Notes ?? "").Trim();
+            if (notes.Length > 600) notes = notes.Substring(0, 600) + "...";
+            var text = "Version " + pending.Version + " of Underlords Eras is available. You have " + Updater.CurrentVersion + "."
+                       + (notes.Length > 0 ? "\n\nWhat's new:\n" + notes : "")
+                       + "\n\nThe launcher downloads it and restarts by itself. Your installed eras and settings stay as they are.";
+            if (GameDialog.Ask(this, "Update available", text, null, "INSTALL UPDATE", "LATER") == "INSTALL UPDATE") DoUpdate();
         }
 
         async void DoUpdate()
         {
             if (pending == null) return;
-            if (cards.Any(c => c.Busy)) { MessageBox.Show(this, "Wait for the download to finish, then update.", "Underlords Eras"); return; }
-            if (!AutoConfirmUpdate && MessageBox.Show(this, "Update Underlords Eras to version " + pending.Version + " now?\n\nThe launcher restarts by itself. Your installed eras stay as they are.",
-                                "Underlords Eras", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
             updating = true;
-            updateButton.Visibility = Visibility.Collapsed;
+            ribbon.Visibility = Visibility.Collapsed;
+            updateBar.Visibility = Visibility.Visible;
             updateText.Text = "Downloading the update...";
             var r = pending;
             string exe = null, error = null;
@@ -969,8 +1449,9 @@ namespace UnderlordsEras
             updating = false;
             if (error != null)
             {
-                updateText.Text = "The update failed: " + error + " Try again later.";
-                updateButton.Visibility = Visibility.Visible;
+                updateBar.Visibility = Visibility.Collapsed;
+                ribbon.Visibility = Visibility.Visible;
+                GameDialog.Ask(this, "Update failed", "The update didn't work: " + error + "\n\nNothing was changed. Try again later from the ribbon.", GameDialog.WarningBrush, "OK");
                 return;
             }
             updateText.Text = "Updated. Restarting...";
@@ -985,6 +1466,13 @@ namespace UnderlordsEras
             else steamInfo.Text = "Steam: " + (Steam.IsRunning() ? "running" : "not running (it starts when you press Play)")
                                   + (Settings.Account != null ? "    Signed in for downloads as: " + Settings.Account : "");
             folderInfo.Text = "Install folder: " + Settings.InstallRoot;
+            var on = HeroBuilder.Enabled && HeroBuilder.Available;
+            heroButton.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            lanButton.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            advancedButton.Visibility = HeroBuilder.Available ? Visibility.Visible : Visibility.Collapsed;
+            advancedButton.Content = on ? "ADVANCED: ON" : "ADVANCED";
+            var cb = on ? HeroBuilder.Installed() : null;
+            if (cb != null) folderInfo.Text += "    Custom build installed: \u201c" + cb.Name + "\u201d (offline only)";
         }
 
         void ChangeFolder()
@@ -1047,10 +1535,79 @@ namespace UnderlordsEras
             catch (Exception ex) { MessageBox.Show(this, "Couldn't start the game: " + ex.Message, "Underlords Eras"); }
         }
 
-        public void PlayFinal()
+        public async void PlayFinal()
         {
             if (!ReadyToPlay()) return;
+            if (Lan.Patched && HeroBuilder.Available)
+            {
+                Cursor = System.Windows.Input.Cursors.Wait;
+                var lanOut = new StringBuilder();
+                var lanCode = await Task.Run(() => Lan.Restore(l => { lock (lanOut) lanOut.AppendLine(l); }));
+                Cursor = null;
+                if (lanCode != 0) { MessageBox.Show(this, "Your game still has the LAN host change and it couldn't be undone, so the game wasn't started:\n\n" + lanOut + "\nIn Steam, verify the game files instead.", "Underlords Eras"); return; }
+            }
+            var cb = HeroBuilder.Installed();
+            if (cb != null)
+            {
+                var r = MessageBox.Show(this, "Your game has the custom build \u201c" + cb.Name + "\u201d installed. It's for offline play only.\n\n" +
+                    "Yes: restore the normal game, then play (online works).\nNo: play the custom build offline.\nCancel: do nothing.",
+                    "Underlords Eras", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+                if (r == MessageBoxResult.Cancel) return;
+                if (r == MessageBoxResult.No) { PlayCustom(); return; }
+                if (!HeroBuilder.Available) { MessageBox.Show(this, "The Hero Builder files are missing from the launcher folder, so the normal game can't be restored here. In Steam, verify the game files instead.", "Underlords Eras"); return; }
+                Cursor = System.Windows.Input.Cursors.Wait;
+                var output = new StringBuilder();
+                var code = await Task.Run(() => HeroBuilder.Run("apply.py", new[] { "restore" }, l => { lock (output) output.AppendLine(l); }));
+                Cursor = null;
+                UpdateFooter();
+                if (code != 0) { MessageBox.Show(this, "The normal game couldn't be restored, so it wasn't started:\n\n" + output + "\nIn Steam, verify the game files instead.", "Underlords Eras"); return; }
+            }
             Steam.Open("steam://rungameid/1046930");
+        }
+
+        // Starts the player's own (modded) Underlords offline.
+        public void PlayCustom()
+        {
+            if (!ReadyToPlay()) return;
+            try { Process.Start(new ProcessStartInfo(Path.Combine(Steam.SteamPath(), "steam.exe"), "-applaunch " + Eras.App + " -dac_offline") { UseShellExecute = false }); }
+            catch (Exception ex) { MessageBox.Show(this, "Couldn't start the game: " + ex.Message, "Underlords Eras"); }
+        }
+
+        void ToggleAdvanced()
+        {
+            if (!HeroBuilder.Enabled)
+            {
+                if (GameDialog.Ask(this, "Warning", HeroBuilder.Warning, GameDialog.WarningBrush, "TURN ON", "CANCEL") != "TURN ON") return;
+                HeroBuilder.Enabled = true;
+            }
+            else
+            {
+                if (HeroBuilder.Installed() != null) { GameDialog.Ask(this, "Custom build installed", "A custom build is still installed. Open the Hero Builder and press RESTORE NORMAL GAME first, then turn advanced features off.", null, "OK"); return; }
+                if (GameDialog.Ask(this, "Advanced features", "Turn advanced features off? The Hero Builder button goes away; you can turn it on again any time.", null, "TURN OFF", "CANCEL") != "TURN OFF") return;
+                HeroBuilder.Enabled = false;
+            }
+            UpdateFooter();
+        }
+
+        public void OpenLan(bool hostNow = false)
+        {
+            if (Steam.UnderlordsInstall() == null) { MessageBox.Show(this, "Dota Underlords needs to be installed in Steam first (it's free).", "Underlords Eras"); return; }
+            if (!Lan.Warned)
+            {
+                if (GameDialog.Ask(this, "LAN Play", Lan.Warning, GameDialog.WarningBrush, "CONTINUE", "CANCEL") != "CONTINUE") return;
+                Lan.Warned = true;
+            }
+            var lw = new LanWindow(this);
+            if (hostNow) lw.ContentRendered += (s, e) => lw.HostNow();
+            lw.ShowDialog();
+            UpdateFooter();
+        }
+
+        public void OpenHeroBuilder()
+        {
+            if (Steam.UnderlordsInstall() == null) { MessageBox.Show(this, "Dota Underlords needs to be installed in Steam first (it's free).", "Underlords Eras"); return; }
+            new HeroBuilderWindow(this).ShowDialog();
+            UpdateFooter();
         }
     }
 
@@ -1066,6 +1623,18 @@ namespace UnderlordsEras
                 e.Handled = true;
             };
             if (args.Length == 1 && args[0] == "--update-yes") MainWindow.AutoConfirmUpdate = true;
+            if (args.Length >= 2 && args[0] == "--hb")
+            {
+                var logPath = Path.Combine(Settings.Dir, "hb-test.log");
+                Directory.CreateDirectory(Settings.Dir);
+                var sb = new StringBuilder();
+                int code;
+                try { code = HeroBuilder.Run(args[1], args.Skip(2).ToArray(), l => { lock (sb) sb.AppendLine(l); }); }
+                catch (Exception ex) { sb.AppendLine("launcher error: " + ex.Message); code = -1; }
+                sb.AppendLine("exit " + code);
+                File.WriteAllText(logPath, sb.ToString());
+                return;
+            }
             var w = new MainWindow();
             // --install <era id>: press INSTALL on that era once the window is up (testing)
             if (args.Length == 2 && args[0] == "--install")
@@ -1073,29 +1642,68 @@ namespace UnderlordsEras
                 var id = args[1];
                 w.ContentRendered += (s, e) => { var c = w.Card(id); if (c != null) c.StartInstall(); };
             }
+            // --herobuilder: open the Hero Builder window once the main window is up (testing)
+            if (args.Length == 1 && args[0] == "--herobuilder") w.ContentRendered += (s, e) => w.OpenHeroBuilder();
+            // --lan: open the LAN Play window once the main window is up (testing)
+            if (args.Length == 1 && args[0] == "--lan") w.ContentRendered += (s, e) => w.OpenLan();
+            // --lan host: open it and press HOST (lobby test; the game starts only on START)
+            if (args.Length == 2 && args[0] == "--lan" && args[1] == "host") w.ContentRendered += (s, e) => w.OpenLan(true);
             // --signin: show the QR sign-in window even if a sign-in is remembered (testing)
             if (args.Length == 1 && args[0] == "--signin")
                 w.ContentRendered += (s, e) => new SignInWindow(w).ShowDialog();
-            // --snapshot <file.png>: save a picture of the window and exit (for docs and testing)
-            if (args.Length == 2 && args[0] == "--snapshot")
+            // --snapshot <file.png> [warning|update]: save a picture of the window (or of a popup) after 4 s and exit (docs, testing)
+            if (args.Length >= 2 && args[0] == "--snapshot")
             {
                 var file = args[1];
-                w.ContentRendered += (s, e) => w.Dispatcher.BeginInvoke(new Action(() =>
+                var which = args.Length >= 3 ? args[2] : null;
+                w.ContentRendered += (s, e) =>
                 {
-                    var el = (FrameworkElement)w.Content;
-                    var bmp = new RenderTargetBitmap((int)el.ActualWidth, (int)el.ActualHeight, 96, 96, PixelFormats.Pbgra32);
-                    var dv = new DrawingVisual();
-                    using (var dc = dv.RenderOpen())
+                    var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+                    timer.Tick += (s2, e2) =>
                     {
-                        dc.DrawRectangle(Look.Bg, null, new Rect(0, 0, el.ActualWidth, el.ActualHeight));
-                        dc.DrawRectangle(new VisualBrush(el), null, new Rect(0, 0, el.ActualWidth, el.ActualHeight));
-                    }
-                    bmp.Render(dv);
-                    var enc = new PngBitmapEncoder();
-                    enc.Frames.Add(BitmapFrame.Create(bmp));
-                    using (var f = File.Create(file)) enc.Save(f);
-                    app.Shutdown();
-                }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                        timer.Stop();
+                        FrameworkElement el = (FrameworkElement)w.Content;
+                        if (which == "lan")
+                        {
+                            var lw = new LanWindow(w);
+                            lw.Show();
+                            lw.UpdateLayout();
+                            el = (FrameworkElement)lw.Content;
+                        }
+                        else if (which == "lanwarning")
+                        {
+                            var d = new GameDialog(w, "LAN Play", Lan.Warning, GameDialog.WarningBrush, new[] { "CONTINUE", "CANCEL" });
+                            d.Show();
+                            d.UpdateLayout();
+                            el = (FrameworkElement)d.Content;
+                        }
+                        else if (which != null)
+                        {
+                            var d = which == "warning"
+                                ? new GameDialog(w, "Warning", HeroBuilder.Warning, GameDialog.WarningBrush, new[] { "TURN ON", "CANCEL" })
+                                : new GameDialog(w, "Update available", "Version 1.3.0 of Underlords Eras is available. You have " + Updater.CurrentVersion + ".\n\nWhat's new:\nExample release notes.\n\nThe launcher downloads it and restarts by itself. Your installed eras and settings stay as they are.", null, new[] { "INSTALL UPDATE", "LATER" });
+                            d.Show();
+                            d.UpdateLayout();
+                            el = (FrameworkElement)d.Content;
+                        }
+                        w.Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            var bmp = new RenderTargetBitmap((int)el.ActualWidth, (int)el.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                            var dv = new DrawingVisual();
+                            using (var dc = dv.RenderOpen())
+                            {
+                                dc.DrawRectangle(Look.Bg, null, new Rect(0, 0, el.ActualWidth, el.ActualHeight));
+                                dc.DrawRectangle(new VisualBrush(el), null, new Rect(0, 0, el.ActualWidth, el.ActualHeight));
+                            }
+                            bmp.Render(dv);
+                            var enc = new PngBitmapEncoder();
+                            enc.Frames.Add(BitmapFrame.Create(bmp));
+                            using (var f = File.Create(file)) enc.Save(f);
+                            app.Shutdown();
+                        }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                    };
+                    timer.Start();
+                };
             }
             app.Run(w);
         }
