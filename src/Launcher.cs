@@ -367,7 +367,7 @@ namespace UnderlordsEras
 
     public static class Updater
     {
-        public const string CurrentVersion = "1.4.0";
+        public const string CurrentVersion = "1.4.1";
         public const string Repo = "D1LLeX/Underlords-Eras";     // public repo that holds the launcher releases
         public const string ZipName = "Underlords-Eras.zip";       // release asset name
 
@@ -1318,10 +1318,13 @@ namespace UnderlordsEras
             close.Click += (s, e) => Close();
             right.Children.Add(close);
             foreach (Button b in right.Children) b.Margin = new Thickness(8, 4, 0, 4);
+            // status lines above, buttons below (right-aligned, wrapping): side by side, the buttons left the
+            // status text no width in a narrow window and it wrapped letter by letter, crushing the cards
             var footGrid = new Grid();
-            footGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            footGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            Grid.SetColumn(left, 0); Grid.SetColumn(right, 1);
+            footGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            footGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            left.Margin = new Thickness(0, 0, 0, 2);
+            Grid.SetRow(left, 0); Grid.SetRow(right, 1);
             footGrid.Children.Add(left); footGrid.Children.Add(right);
             foot.LastChildFill = true;
             foot.Children.Add(footGrid);
