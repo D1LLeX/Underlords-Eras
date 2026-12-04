@@ -54,6 +54,7 @@ PROFILES = {
         player_is_human=0x1E8, player_account=0x2F8, player_name=0x350,
         size_of_image=0x1464000, status_hook=0x31C76F,
         cl_name_jump=0xE6D54, cl_name_jump_old='0f8497000000', cl_name_jump_new='e99800000090',
+        cl_hide_pause=[(0x1531D3, 'eb11', 'eb0e'), (0x153211, '440fb6c0', '4531c090')],
         net=None),
     'D': dict(  # era D: the 2019-12-06 build (Spirit Brothers)
         server_sha256='8770847f74870b63e27ae6315108797c16c7f69592eee747d27654905392f00c',
@@ -67,6 +68,7 @@ PROFILES = {
         size_of_image=0x1077000, status_hook=0x1F970F,
         msg_hook=0x1C61F5, msg_hook_bytes='837b10107506488b4318eb03498bc5',
         cl_name_jump=0xC4874, cl_name_jump_old='0f8491000000', cl_name_jump_new='e99200000090',
+        cl_hide_pause=[(0xFEEBD, 'eb03', 'eb00'), (0xFEF37, 'eb03', 'eb00')],
         # 2019 builds use their own networking library, which can't sign in to today's Steam: friends
         # connect without a Steam certificate. Host and friends: accept a certificate whose app list
         # doesn't name Underlords (the "not in list" branch of the cert app-ID check returns OK).
@@ -87,6 +89,7 @@ PROFILES = {
         size_of_image=0xDD0000, status_hook=0x14A1EF,
         msg_hook=0x128C25, msg_hook_bytes='837b10107506488b4318eb03498bc5',
         cl_name_jump=0x9EB52, cl_name_jump_old='743d', cl_name_jump_new='eb3d',
+        cl_hide_pause=[(0xC62BC, 'eb03', 'eb00'), (0xC6320, 'eb03', 'eb00')],
         net=dict(file='steamnetworkingsockets.dll',
                  sha256='68965339b6b06091a25689580a92ec065b0c9fd48de2933b7adbb04147aca084',
                  patches=[(0xE2800, '458b09', 'ebd009'),
@@ -104,6 +107,7 @@ PROFILES = {
         msg_hook=0x143025, msg_hook_bytes='837b10107506488b4318eb03498bc5',
         cp_send_call=0xFD770, send_state=0xF01E0,   # CreatePlayer sends the seat's first state itself (cave F)
         cl_name_jump=0xA6F62, cl_name_jump_old='743d', cl_name_jump_new='eb3d',
+        cl_hide_pause=[(0xCFF63, 'eb03', 'eb00'), (0xCFFC7, 'eb03', 'eb00')],
         net=dict(file='steamnetworkingsockets.dll',
                  sha256='68965339b6b06091a25689580a92ec065b0c9fd48de2933b7adbb04147aca084',
                  patches=[(0xE2800, '458b09', 'ebd009'),
@@ -120,6 +124,7 @@ PROFILES = {
         size_of_image=0x1018000, status_hook=0x1E2A1F,
         msg_hook=0x1A9A15, msg_hook_bytes='837b10107506488b4318eb03498bc5',
         cl_name_jump=0xB71C4, cl_name_jump_old='743d', cl_name_jump_new='eb3d',
+        cl_hide_pause=[(0xF71CC, 'eb03', 'eb00'), (0xF7242, 'eb03', 'eb00')],
         net=dict(file='steamnetworkingsockets.dll',
                  sha256='b314e6275cf1ad591e94f494f4810c56353c1cf8ff76891df97a43c704ea8b11',
                  patches=[(0xE5CF0, '458b09', 'ebd009'),
@@ -136,6 +141,7 @@ PROFILES = {
         size_of_image=0x1090000, status_hook=0x1FBA9F,
         msg_hook=0x1C9AD5, msg_hook_bytes='837b10107506488b4318eb03498bc5',
         cl_name_jump=0xC7799, cl_name_jump_old='0f8493000000', cl_name_jump_new='e99400000090',
+        cl_hide_pause=[(0x1068DA, 'eb03', 'eb00'), (0x106956, 'eb03', 'eb00')],
         net=dict(file='steamnetworkingsockets.dll',
                  sha256='10ef9b596b841239104e4c735c0cbe56e74bb02791479d2d18fc635796705442',
                  patches=[(0xE8D80, '458b09', 'ebd009'),
@@ -152,6 +158,7 @@ PROFILES = {
         size_of_image=0x114C000, status_hook=0x1E1B2F,
         msg_hook=0x1B3635, msg_hook_bytes='837b10107506488b4318eb0233c0',
         cl_name_jump=0xB5B4E, cl_name_jump_old='0f8497000000', cl_name_jump_new='e99800000090',
+        cl_hide_pause=[(0x107E97, 'eb03', 'eb00'), (0x107F13, 'eb03', 'eb00')],
         net=dict(file='steamnetworkingsockets.dll',
                  sha256='1107858ce540bcffcedf1f21429ab35c868d8cb150eb629d332bed45c890069c',
                  patches=[(0x5E3D0, '458b09', 'ebd009'),
@@ -186,7 +193,7 @@ class Prof:
 
 SEC_NAME = b'.lan\0\0\0\0'
 SEC_SIZE = 0x1000
-MAGIC = b'ULLAN8\0\0'               # SEC+0 (patch version; an older one is replaced on apply)
+MAGIC = b'ULLAN9\0\0'               # SEC+0 (patch version; an older one is replaced on apply)
 IP_COUNT = 8
 CONN_COUNT = 8
 NAME_ENTRY, NAME_COUNT, NAME_MAX = 64, 8, 59
@@ -716,6 +723,9 @@ def apply(path, seats, host_name, names, ips=()):
     c = Pe(cpath)
     if c.get(P.cl_name_jump, 6).hex()[:len(P.cl_name_jump_old)] != P.cl_name_jump_old:
         sys.exit('client.dll hook point does not match; unexpected file')
+    for rva, old, new in PROFILES[build].get('cl_hide_pause', []):
+        if c.get(rva, len(bytes.fromhex(old))).hex() != old:
+            sys.exit('client.dll pause/skip point %x does not match; unexpected file' % rva)
     backup(path, build, P.server_sha256)
     backup(cpath, build, P.client_sha256)
 
@@ -742,6 +752,8 @@ def apply(path, seats, host_name, names, ips=()):
         p.put(P.msg_hook, call(P.msg_hook, cav['G'][0]) + b'\x90' * (n - 5))
     p.save()
     c.put(P.cl_name_jump, bytes.fromhex(P.cl_name_jump_new))
+    for rva, old, new in PROFILES[build].get('cl_hide_pause', []):   # no PAUSE/SKIP on the host: as in a multiplayer match
+        c.put(rva, bytes.fromhex(new))
     c.save()
     net_apply(path, build)
     print('patched build %s: %s and client.dll (%d seat%s for friends)' % (build, path, seats, '' if seats == 1 else 's'))
