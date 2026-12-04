@@ -53,6 +53,7 @@ PROFILES = {
         players_count=0x3A8, players_array=0x3B0,
         player_is_human=0x1E8, player_account=0x2F8, player_name=0x350,
         size_of_image=0x1464000, status_hook=0x31C76F,
+        order_off_patches=[(0x1CB170, 'e7a21c00', '99b01c00'), (0x1CB174, '99a31c00', '99b01c00'), (0x1CB180, '64a91c00', '99b01c00')],
         cl_name_jump=0xE6D54, cl_name_jump_old='0f8497000000', cl_name_jump_new='e99800000090',
         cl_hide_pause=[(0x1531D3, 'eb11', 'eb0e'), (0x153211, '440fb6c0', '4531c090')],
         net=None),
@@ -66,6 +67,7 @@ PROFILES = {
         players_count=0x700, players_array=0x708,
         player_is_human=0x194, player_account=0x280, player_name=0x2D8,
         size_of_image=0x1077000, status_hook=0x1F970F,
+        order_off_patches=[(0x13295C, 'b4251300', '9e281300'), (0x132960, 'c4251300', '9e281300'), (0x13296C, '46271300', '9e281300')],
         msg_hook=0x1C61F5, msg_hook_bytes='837b10107506488b4318eb03498bc5',
         cl_name_jump=0xC4874, cl_name_jump_old='0f8491000000', cl_name_jump_new='e99200000090',
         cl_hide_pause=[(0xFEEBD, 'eb03', 'eb00'), (0xFEF37, 'eb03', 'eb00')],
@@ -87,6 +89,7 @@ PROFILES = {
         players_count=0x4B0, players_array=0x4B8,
         player_is_human=0x90, player_account=0x130, player_name=0x178,
         size_of_image=0xDD0000, status_hook=0x14A1EF,
+        order_off_patches=[(0xE822C, 'e6800e00', 'b2810e00'), (0xE8230, 'f3800e00', 'b2810e00'), (0xE823C, '88810e00', 'b2810e00')],
         msg_hook=0x128C25, msg_hook_bytes='837b10107506488b4318eb03498bc5',
         cl_name_jump=0x9EB52, cl_name_jump_old='743d', cl_name_jump_new='eb3d',
         cl_hide_pause=[(0xC62BC, 'eb03', 'eb00'), (0xC6320, 'eb03', 'eb00')],
@@ -104,6 +107,7 @@ PROFILES = {
         players_count=0x550, players_array=0x558,
         player_is_human=0x90, player_account=0x148, player_name=0x190,
         size_of_image=0xE45000, status_hook=0x17769F,
+        order_off_patches=[(0xFB554, 'e6b30f00', 'd9b40f00'), (0xFB558, 'f3b30f00', 'd9b40f00'), (0xFB564, '92b40f00', 'd9b40f00')],
         msg_hook=0x143025, msg_hook_bytes='837b10107506488b4318eb03498bc5',
         cp_send_call=0xFD770, send_state=0xF01E0,   # CreatePlayer sends the seat's first state itself (cave F)
         cl_name_jump=0xA6F62, cl_name_jump_old='743d', cl_name_jump_new='eb3d',
@@ -122,6 +126,7 @@ PROFILES = {
         players_count=0x610, players_array=0x618,
         player_is_human=0xA8, player_account=0x198, player_name=0x1F0,
         size_of_image=0x1018000, status_hook=0x1E2A1F,
+        order_off_patches=[(0x1222D0, 'd41f1200', '4c221200'), (0x1222D4, 'e41f1200', '4c221200'), (0x1222E0, '32211200', '4c221200')],
         msg_hook=0x1A9A15, msg_hook_bytes='837b10107506488b4318eb03498bc5',
         cl_name_jump=0xB71C4, cl_name_jump_old='743d', cl_name_jump_new='eb3d',
         cl_hide_pause=[(0xF71CC, 'eb03', 'eb00'), (0xF7242, 'eb03', 'eb00')],
@@ -139,6 +144,7 @@ PROFILES = {
         players_count=0x398, players_array=0x3A0,
         player_is_human=0x18C, player_account=0x278, player_name=0x2D0,
         size_of_image=0x1090000, status_hook=0x1FBA9F,
+        order_off_patches=[(0x13514C, '664d1300', '8e501300'), (0x135150, '764d1300', '8e501300'), (0x13515C, '214f1300', '8e501300')],
         msg_hook=0x1C9AD5, msg_hook_bytes='837b10107506488b4318eb03498bc5',
         cl_name_jump=0xC7799, cl_name_jump_old='0f8493000000', cl_name_jump_new='e99400000090',
         cl_hide_pause=[(0x1068DA, 'eb03', 'eb00'), (0x106956, 'eb03', 'eb00')],
@@ -156,6 +162,7 @@ PROFILES = {
         players_count=0x3A8, players_array=0x3B0,
         player_is_human=0x1E8, player_account=0x2F8, player_name=0x350,
         size_of_image=0x114C000, status_hook=0x1E1B2F,
+        order_off_patches=[(0x10D190, '1fcd1000', 'cdd01000'), (0x10D194, '2fcd1000', 'cdd01000'), (0x10D1A0, 'd1ce1000', 'cdd01000')],
         msg_hook=0x1B3635, msg_hook_bytes='837b10107506488b4318eb0233c0',
         cl_name_jump=0xB5B4E, cl_name_jump_old='0f8497000000', cl_name_jump_new='e99800000090',
         cl_hide_pause=[(0x107E97, 'eb03', 'eb00'), (0x107F13, 'eb03', 'eb00')],
@@ -193,7 +200,7 @@ class Prof:
 
 SEC_NAME = b'.lan\0\0\0\0'
 SEC_SIZE = 0x1000
-MAGIC = b'ULLAN9\0\0'               # SEC+0 (patch version; an older one is replaced on apply)
+MAGIC = b'ULLAN10\0'               # SEC+0 (patch version; an older one is replaced on apply)
 IP_COUNT = 8
 CONN_COUNT = 8
 NAME_ENTRY, NAME_COUNT, NAME_MAX = 64, 8, 59
@@ -675,6 +682,25 @@ def net_restore(server, build):
     return True
 
 
+def friend_client(server, build):
+    """A friend's own copy of an old era: no PAUSE / SKIP buttons in its client either (the host ignores
+    those orders anyway). Era F friends' files stay unchanged. Host apply / friend-restore put it back."""
+    if not PROFILES[build].get('net'):
+        return
+    cpath = client_of(server)
+    c = Pe(cpath)
+    ch = PROFILES[build].get('cl_hide_pause', [])
+    if all(c.get(rva, len(bytes.fromhex(new))).hex() == new for rva, old, new in ch):
+        return
+    if sha(cpath) != PROFILES[build]['client_sha256']:
+        print('client.dll is not the original of build %s; buttons left as they are' % build); return
+    backup(cpath, build, PROFILES[build]['client_sha256'])
+    for rva, old, new in ch:
+        c.put(rva, bytes.fromhex(new))
+    c.save()
+    print('patched ' + cpath)
+
+
 def parse_names(items):
     res = []
     for it in items or []:
@@ -706,6 +732,10 @@ def apply(path, seats, host_name, names, ips=()):
     P = Prof(build)
     cpath = client_of(path)
     if sha(cpath) != P.client_sha256:
+        bk = os.path.join(backup_dir(build), 'client.dll')     # this PC joined before: its client has the friend change
+        if os.path.exists(bk) and sha(bk) == P.client_sha256:
+            shutil.copy2(bk, cpath)
+    if sha(cpath) != P.client_sha256:
         sys.exit('client.dll does not belong to build %s (sha256 %s).' % (build, sha(cpath)))
     p = Pe(path)
     call = lambda src, dst: b'\xe8' + struct.pack('<i', dst - src - 5)
@@ -717,6 +747,8 @@ def apply(path, seats, host_name, names, ips=()):
         exp[P.cp_send_call] = call(P.cp_send_call, P.send_state)
     if P.msg_hook:
         exp[P.msg_hook] = bytes.fromhex(P.msg_hook_bytes)
+    for rva, old, new in PROFILES[build].get('order_off_patches', []):
+        exp[rva] = bytes.fromhex(old)
     for rva, b in exp.items():
         if p.get(rva, len(b)) != b:
             sys.exit('hook point %x does not match; unexpected file' % rva)
@@ -747,6 +779,8 @@ def apply(path, seats, host_name, names, ips=()):
     p.put(P.status_hook, call(P.status_hook, cav['E'][0]) + b'\x90' * (hook_len - 5))
     if P.cp_send_call:
         p.put(P.cp_send_call, call(P.cp_send_call, cav['F'][0]))
+    for rva, old, new in PROFILES[build].get('order_off_patches', []):   # PAUSE / RESUME / SKIP orders: ignored
+        p.put(rva, bytes.fromhex(new))
     if P.msg_hook:
         n = len(bytes.fromhex(P.msg_hook_bytes))
         p.put(P.msg_hook, call(P.msg_hook, cav['G'][0]) + b'\x90' * (n - 5))
@@ -872,9 +906,19 @@ if __name__ == '__main__':
             sys.exit('not a supported build: ' + path)
         if a.cmd == 'friend':
             net_apply(path, b)
+            friend_client(path, b)
             print('ready to join (build %s)' % b)
-        elif not net_restore(path, b):
-            sys.exit(1)
+        else:
+            ok = net_restore(path, b)
+            cpath, good = client_of(path), PROFILES[b]['client_sha256']
+            bk = os.path.join(backup_dir(b), 'client.dll')
+            if sha(cpath) != good:
+                if os.path.exists(bk) and sha(bk) == good:
+                    shutil.copy2(bk, cpath); print('restored ' + cpath)
+                else:
+                    print('no good backup of client.dll'); ok = False
+            if not ok:
+                sys.exit(1)
     elif a.cmd == 'status':
         status(path)
     elif a.cmd == 'apply':

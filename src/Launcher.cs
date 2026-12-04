@@ -367,7 +367,7 @@ namespace UnderlordsEras
 
     public static class Updater
     {
-        public const string CurrentVersion = "1.4.4";
+        public const string CurrentVersion = "1.4.5";
         public const string Repo = "D1LLeX/Underlords-Eras";     // public repo that holds the launcher releases
         public const string ZipName = "Underlords-Eras.zip";       // release asset name
 
@@ -1345,7 +1345,7 @@ namespace UnderlordsEras
             // a LAN host's patched server.dll left behind (launcher closed during the match): put it back
             ContentRendered += (s, e) =>
             {
-                if (Lan.Patched && HeroBuilder.Available && !Steam.GameRunning()) Task.Run(() => Lan.Restore(null));
+                if (Lan.NeedsRestore && HeroBuilder.Available && !Steam.GameRunning()) Task.Run(() => Lan.Restore(null));
             };
             Closing += (s, e) =>
             {
@@ -1531,7 +1531,7 @@ namespace UnderlordsEras
         {
             if (!ReadyToPlay()) return;
             // a LAN host's patch left on this era's copy would leave empty friend seats in a solo bot match
-            if (Lan.Patched && HeroBuilder.Available)
+            if (Lan.NeedsRestore && HeroBuilder.Available)
             {
                 Cursor = System.Windows.Input.Cursors.Wait;
                 Lan.Restore(null);
@@ -1548,7 +1548,7 @@ namespace UnderlordsEras
         public async void PlayFinal()
         {
             if (!ReadyToPlay()) return;
-            if (Lan.Patched && HeroBuilder.Available)
+            if (Lan.NeedsRestore && HeroBuilder.Available)
             {
                 Cursor = System.Windows.Input.Cursors.Wait;
                 var lanOut = new StringBuilder();

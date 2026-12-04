@@ -177,13 +177,33 @@ namespace UnderlordsEras
             set { Settings.Set("LanWarned", value ? "1" : "0"); }
         }
 
-        // Puts the original server.dll back (the game must be closed). Returns the tool's exit code.
+        // A joiner's own old-era copy changed by "lan_patch.py friend" (its networking, and no PAUSE/SKIP buttons):
+        // remembered so it is put back after the match, like the host's patch.
+        public static string FriendDll
+        {
+            get { return Settings.Get("LanFriendDll", null); }
+            set { Settings.Set("LanFriendDll", value ?? ""); }
+        }
+        public static bool NeedsRestore { get { return Patched || !string.IsNullOrEmpty(FriendDll); } }
+
+        // Puts the original files back (the game must be closed): the host's patch and a joiner's friend change.
+        // Returns the tool's exit code (0 = all back).
         public static int Restore(Action<string> onLine)
         {
-            var dll = PatchedDll;
-            var args = string.IsNullOrEmpty(dll) ? new[] { "restore" } : new[] { "restore", "--dll", dll };
-            var code = HeroBuilder.RunInTools(PatchTool, args, onLine);
-            if (code == 0) { Patched = false; PatchedDll = null; }
+            var code = 0;
+            if (Patched)
+            {
+                var dll = PatchedDll;
+                var args = string.IsNullOrEmpty(dll) ? new[] { "restore" } : new[] { "restore", "--dll", dll };
+                code = HeroBuilder.RunInTools(PatchTool, args, onLine);
+                if (code == 0) { Patched = false; PatchedDll = null; }
+            }
+            var fd = FriendDll;
+            if (!string.IsNullOrEmpty(fd))
+            {
+                var fc = File.Exists(fd) ? HeroBuilder.RunInTools(PatchTool, new[] { "friend-restore", "--dll", fd }, onLine) : 0;
+                if (fc == 0) FriendDll = null; else if (code == 0) code = fc;
+            }
             return code;
         }
 
@@ -738,6 +758,7 @@ namespace UnderlordsEras
                     var outp = new StringBuilder();
                     var fc = HeroBuilder.RunInTools(Lan.PatchTool, new[] { "friend", "--dll", Lan.ServerDll(era) }, l => { lock (outp) outp.AppendLine(l); });
                     if (fc != 0) { Log("Your copy of " + Lan.BuildLabel(era) + " couldn't be prepared: " + outp); SetState("Can't join: your era copy couldn't be prepared."); return; }
+                    Lan.FriendDll = Lan.ServerDll(era);   // put back after the match
                 }
                 Log("In " + hostName + "'s lobby (" + Lan.BuildLabel(era) + "). Waiting for them to press START...");
                 SetState("In " + hostName + "'s lobby. Waiting for the host to press START.");
@@ -802,7 +823,7 @@ namespace UnderlordsEras
             var wasHosting = hosting;
             hosting = false; joining = false;
             Dispatcher.BeginInvoke(new Action(() => eraBox.IsEnabled = true));
-            if (wasHosting && patched) RestoreLater(keepWindow);
+            if ((wasHosting && patched) || !string.IsNullOrEmpty(Lan.FriendDll)) RestoreLater(keepWindow);
             if (keepWindow) Refresh();
         }
 
