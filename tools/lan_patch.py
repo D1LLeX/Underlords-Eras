@@ -65,6 +65,7 @@ PROFILES = {
         players_count=0x700, players_array=0x708,
         player_is_human=0x194, player_account=0x280, player_name=0x2D8,
         size_of_image=0x1077000, status_hook=0x1F970F,
+        msg_hook=0x1C61F5, msg_hook_bytes='837b10107506488b4318eb03498bc5',
         cl_name_jump=0xC4874, cl_name_jump_old='0f8491000000', cl_name_jump_new='e99200000090',
         # 2019 builds use their own networking library, which can't sign in to today's Steam: friends
         # connect without a Steam certificate. Host and friends: accept a certificate whose app list
@@ -84,6 +85,7 @@ PROFILES = {
         players_count=0x4B0, players_array=0x4B8,
         player_is_human=0x90, player_account=0x130, player_name=0x178,
         size_of_image=0xDD0000, status_hook=0x14A1EF,
+        msg_hook=0x128C25, msg_hook_bytes='837b10107506488b4318eb03498bc5',
         cl_name_jump=0x9EB52, cl_name_jump_old='743d', cl_name_jump_new='eb3d',
         net=dict(file='steamnetworkingsockets.dll',
                  sha256='68965339b6b06091a25689580a92ec065b0c9fd48de2933b7adbb04147aca084',
@@ -99,6 +101,7 @@ PROFILES = {
         players_count=0x550, players_array=0x558,
         player_is_human=0x90, player_account=0x148, player_name=0x190,
         size_of_image=0xE45000, status_hook=0x17769F,
+        msg_hook=0x143025, msg_hook_bytes='837b10107506488b4318eb03498bc5',
         cp_send_call=0xFD770, send_state=0xF01E0,   # CreatePlayer sends the seat's first state itself (cave F)
         cl_name_jump=0xA6F62, cl_name_jump_old='743d', cl_name_jump_new='eb3d',
         net=dict(file='steamnetworkingsockets.dll',
@@ -115,6 +118,7 @@ PROFILES = {
         players_count=0x610, players_array=0x618,
         player_is_human=0xA8, player_account=0x198, player_name=0x1F0,
         size_of_image=0x1018000, status_hook=0x1E2A1F,
+        msg_hook=0x1A9A15, msg_hook_bytes='837b10107506488b4318eb03498bc5',
         cl_name_jump=0xB71C4, cl_name_jump_old='743d', cl_name_jump_new='eb3d',
         net=dict(file='steamnetworkingsockets.dll',
                  sha256='b314e6275cf1ad591e94f494f4810c56353c1cf8ff76891df97a43c704ea8b11',
@@ -130,6 +134,7 @@ PROFILES = {
         players_count=0x398, players_array=0x3A0,
         player_is_human=0x18C, player_account=0x278, player_name=0x2D0,
         size_of_image=0x1090000, status_hook=0x1FBA9F,
+        msg_hook=0x1C9AD5, msg_hook_bytes='837b10107506488b4318eb03498bc5',
         cl_name_jump=0xC7799, cl_name_jump_old='0f8493000000', cl_name_jump_new='e99400000090',
         net=dict(file='steamnetworkingsockets.dll',
                  sha256='10ef9b596b841239104e4c735c0cbe56e74bb02791479d2d18fc635796705442',
@@ -145,6 +150,7 @@ PROFILES = {
         players_count=0x3A8, players_array=0x3B0,
         player_is_human=0x1E8, player_account=0x2F8, player_name=0x350,
         size_of_image=0x114C000, status_hook=0x1E1B2F,
+        msg_hook=0x1B3635, msg_hook_bytes='837b10107506488b4318eb0233c0',
         cl_name_jump=0xB5B4E, cl_name_jump_old='0f8497000000', cl_name_jump_new='e99800000090',
         net=dict(file='steamnetworkingsockets.dll',
                  sha256='1107858ce540bcffcedf1f21429ab35c868d8cb150eb629d332bed45c890069c',
@@ -170,14 +176,19 @@ class Prof:
         self.send_state = PROFILES[build].get('send_state')
         self.pending = self.sec + 0x18         # dword: name table entry + 1 for the seat being created (cave F)
         self.ips = self.sec + 0x80             # 8 entries x 8 bytes: IPv4 (network order), account
+        self.conns = self.sec + 0xC0           # 8 entries x 8 bytes, filled while the game runs: connection handle, account
+        # Old builds: where each received message's sender Steam ID is read (cave G), and its original bytes
+        self.msg_hook = PROFILES[build].get('msg_hook')
+        self.msg_hook_bytes = PROFILES[build].get('msg_hook_bytes')
         self.names = self.sec + 0x100          # 8 entries x 64 bytes: u32 account, UTF-8 name + NUL
         self.code = self.sec + 0x300
 
 
 SEC_NAME = b'.lan\0\0\0\0'
 SEC_SIZE = 0x1000
-MAGIC = b'ULLAN7\0\0'               # SEC+0 (patch version; an older one is replaced on apply)
+MAGIC = b'ULLAN8\0\0'               # SEC+0 (patch version; an older one is replaced on apply)
 IP_COUNT = 8
+CONN_COUNT = 8
 NAME_ENTRY, NAME_COUNT, NAME_MAX = 64, 8, 59
 
 
@@ -380,8 +391,37 @@ def cave_e(P, at):
     a.raw('4983c108').j8(0xEB, 'loop')                                 # add r9,8; jmp .loop
     a.label('hit').raw('418b4104')                                     # mov eax,[r9+4]
     a.raw('85c0').j8(0x74, 'none')                                     # test eax,eax; jz .none
+    # remember this connection's account for its messages (cave G): entry with this handle, else a free one, else the first
+    a.raw('448b02')                                                    # mov r8d,[rdx]   (m_hConn)
+    a.rip('4c8d0d', P.conns)                                           # lea r9,[conns]
+    a.rip('4c8d15', P.conns + 8 * CONN_COUNT)                          # lea r10,[end]
+    a.label('cl').raw('4d39d1').j8(0x73, 'c0')                         # cmp r9,r10; jae .c0
+    a.raw('453901').j8(0x74, 'cw')                                     # cmp [r9],r8d; je .cw
+    a.raw('41833900').j8(0x74, 'cw')                                   # cmp dword [r9],0; je .cw
+    a.raw('4983c108').j8(0xEB, 'cl')                                   # add r9,8; jmp .cl
+    a.label('c0').rip('4c8d0d', P.conns)                               # lea r9,[conns]
+    a.label('cw').raw('458901').raw('41894104')                        # mov [r9],r8d; mov [r9+4],eax
     a.raw('48b90000000001001001')                                      # mov rcx,0110000100000000h (public, individual, desktop)
     a.raw('4809c8').raw('c3')                                          # or rax,rcx; ret
+    a.label('none').raw('31c0').raw('c3')                              # xor eax,eax; ret
+    return a.done()
+
+
+def cave_g(P, at):
+    """rax = the Steam ID of a received message's sender (message in rbx). Old builds' friends have none,
+    so every action they send (buy, move, ...) arrived as account 0 and was dropped: take the account
+    cave E recorded for the message's connection (m_conn, [rbx+0Ch]). rcx, rdx, r8 are free here."""
+    a = Asm(at)
+    a.raw('837b1010').j8(0x75, 'look')                                 # cmp dword [rbx+10h],10h; jne .look
+    a.raw('488b4318').raw('85c0').j8(0x74, 'look').raw('c3')          # mov rax,[rbx+18h]; test eax,eax; jz .look; ret
+    a.label('look').raw('8b4b0c')                                      # mov ecx,[rbx+0Ch]
+    a.rip('488d15', P.conns)                                           # lea rdx,[conns]
+    a.rip('4c8d05', P.conns + 8 * CONN_COUNT)                          # lea r8,[end]
+    a.label('l').raw('4c39c2').j8(0x73, 'none')                        # cmp rdx,r8; jae .none
+    a.raw('390a').j8(0x74, 'hit')                                      # cmp [rdx],ecx; je .hit
+    a.raw('4883c208').j8(0xEB, 'l')                                    # add rdx,8; jmp .l
+    a.label('hit').raw('8b4204').raw('85c0').j8(0x74, 'none')          # mov eax,[rdx+4]; test eax,eax; jz .none
+    a.raw('48b90000000001001001').raw('4809c8').raw('c3')              # mov rcx,0110000100000000h; or rax,rcx; ret
     a.label('none').raw('31c0').raw('c3')                              # xor eax,eax; ret
     return a.done()
 
@@ -411,6 +451,8 @@ def layout(P):
     todo = [('A', ca), ('B', cave_b), ('C', cave_c), ('D', cd), ('E', cave_e)]
     if P.cp_send_call:
         todo.append(('F', cave_f))
+    if P.msg_hook:
+        todo.append(('G', cave_g))
     for name, fn in todo:
         code = fn(P, at)
         caves[name] = (at, code)
@@ -666,6 +708,8 @@ def apply(path, seats, host_name, names, ips=()):
            P.status_hook: bytes.fromhex(STATUS_HOOK_BYTES)}
     if P.cp_send_call:
         exp[P.cp_send_call] = call(P.cp_send_call, P.send_state)
+    if P.msg_hook:
+        exp[P.msg_hook] = bytes.fromhex(P.msg_hook_bytes)
     for rva, b in exp.items():
         if p.get(rva, len(b)) != b:
             sys.exit('hook point %x does not match; unexpected file' % rva)
@@ -693,6 +737,9 @@ def apply(path, seats, host_name, names, ips=()):
     p.put(P.status_hook, call(P.status_hook, cav['E'][0]) + b'\x90' * (hook_len - 5))
     if P.cp_send_call:
         p.put(P.cp_send_call, call(P.cp_send_call, cav['F'][0]))
+    if P.msg_hook:
+        n = len(bytes.fromhex(P.msg_hook_bytes))
+        p.put(P.msg_hook, call(P.msg_hook, cav['G'][0]) + b'\x90' * (n - 5))
     p.save()
     c.put(P.cl_name_jump, bytes.fromhex(P.cl_name_jump_new))
     c.save()

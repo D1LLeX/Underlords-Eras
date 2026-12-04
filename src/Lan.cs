@@ -220,7 +220,8 @@ namespace UnderlordsEras
         // Starts the game offline with VConsole on: era F through Steam, old eras from the launcher's own copy.
         public static void LaunchGame(Era e, string extra)
         {
-            var args = "-dac_offline -vconsole -vconport " + VConPort + " " + extra;
+            // -consolelog: game\dac\console.log (Steam adds it for era F; old eras started directly wrote no log)
+            var args = "-dac_offline -consolelog -vconsole -vconport " + VConPort + " " + extra;
             if (e.IsFinal)
             {
                 Process.Start(new ProcessStartInfo(Path.Combine(Steam.SteamPath(), "steam.exe"), "-applaunch " + Eras.App + " " + args) { UseShellExecute = false });
