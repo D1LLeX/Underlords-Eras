@@ -22,7 +22,7 @@ $refs = @("$wpf\PresentationCore.dll", "$wpf\PresentationFramework.dll", "$wpf\W
           "$fw\System.Web.Extensions.dll", "$fw\System.IO.Compression.dll", "$fw\System.IO.Compression.FileSystem.dll")
 $refArgs = $refs | ForEach-Object { "/reference:$_" }
 $out = Join-Path $dist 'Underlords Eras.exe'
-& $csc /nologo /target:winexe /optimize+ /platform:anycpu "/out:$out" $refArgs (Join-Path $here 'src\Launcher.cs') (Join-Path $here 'src\Lan.cs')
+& $csc /nologo /target:winexe /optimize+ /platform:anycpu "/out:$out" ("/win32icon:" + (Join-Path $here 'icon.ico')) $refArgs (Join-Path $here 'src\Launcher.cs') (Join-Path $here 'src\Lan.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Compile failed.' }
 
 $dd = Join-Path $repo 'tools\DepotDownloader'
