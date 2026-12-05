@@ -186,13 +186,6 @@ namespace UnderlordsEras
         }
         public static bool NeedsRestore { get { return Patched || !string.IsNullOrEmpty(FriendDll); } }
 
-        // Bot difficulty for LAN matches: 1 easy, 2 normal (medium), 3 hard, 4 nightmare.
-        public static int BotLevel
-        {
-            get { int v; return int.TryParse(Settings.Get("LanBots", "2"), out v) && v >= 1 && v <= 4 ? v : 2; }
-            set { Settings.Set("LanBots", value.ToString()); }
-        }
-
         // Puts the original files back (the game must be closed): the host's patch and a joiner's friend change.
         // Returns the tool's exit code (0 = all back).
         public static int Restore(Action<string> onLine)
@@ -461,7 +454,7 @@ namespace UnderlordsEras
             nameBox.Text = n;
         }
         readonly Button hostButton, startButton, findButton, joinButton, leaveButton;
-        ComboBox eraBox, botBox;
+        ComboBox eraBox;
         Era SelectedEra { get { var it = eraBox.SelectedItem as ComboBoxItem; return it == null ? null : it.Tag as Era; } }
         LanLobby lobby;
         CancellationTokenSource cts;
@@ -509,16 +502,6 @@ namespace UnderlordsEras
             if (eraBox.Items.Count > 0) eraBox.SelectedIndex = 0;
             eraBox.ToolTip = "Old eras need to be installed in the launcher on every PC. Every era can be played over LAN.";
             hostPanel.Children.Add(eraBox);
-            // bot difficulty for the empty seats (lan_patch.py --bots: 1 easy .. 4 nightmare), remembered
-            var botRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
-            botRow.Children.Add(new TextBlock { Text = "BOTS", FontFamily = Look.Headline, FontSize = 16, Foreground = Look.Gold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
-            botBox = new ComboBox { FontFamily = Look.Body, FontSize = 14, MinWidth = 140 };
-            foreach (var d in new[] { "Easy", "Normal", "Hard", "Nightmare" }) botBox.Items.Add(d);
-            botBox.SelectedIndex = Math.Max(0, Math.Min(3, Lan.BotLevel - 1));
-            botBox.SelectionChanged += (s, e) => Lan.BotLevel = botBox.SelectedIndex + 1;
-            botBox.ToolTip = "How well the bots in the empty seats play. Eras A and B choose their bots their own way, so this doesn't change them.";
-            botRow.Children.Add(botBox);
-            hostPanel.Children.Add(botRow);
             var hb = new WrapPanel();
             hostButton = Look.MakeButton("HOST", true); hostButton.Click += (s, e) => HostClicked(); hb.Children.Add(hostButton);
             startButton = Look.MakeButton("START", true); startButton.Click += (s, e) => StartClicked(); startButton.Visibility = Visibility.Collapsed; hb.Children.Add(startButton);
@@ -653,8 +636,7 @@ namespace UnderlordsEras
             // seat k (1..N) = friend k: their Steam account (the game matches them by it) and name
             var era = lobby.Era;
             var dll = Lan.ServerDll(era);
-            botBox.IsEnabled = false;
-            var args = new List<string> { "apply", "--dll", dll, "--seats", seats.ToString(), "--host-name", Lan.MyName, "--bots", Lan.BotLevel.ToString() };
+            var args = new List<string> { "apply", "--dll", dll, "--seats", seats.ToString(), "--host-name", Lan.MyName };   // bots: the patch's default, Hardcore (the menu's Nightmare)
             lock (lobby.Guests)
                 foreach (var g in lobby.Guests)
                 {
@@ -840,7 +822,7 @@ namespace UnderlordsEras
             if (lobby != null) { lobby.Dispose(); lobby = null; }
             var wasHosting = hosting;
             hosting = false; joining = false;
-            Dispatcher.BeginInvoke(new Action(() => { eraBox.IsEnabled = true; botBox.IsEnabled = true; }));
+            Dispatcher.BeginInvoke(new Action(() => eraBox.IsEnabled = true));
             if ((wasHosting && patched) || !string.IsNullOrEmpty(Lan.FriendDll)) RestoreLater(keepWindow);
             if (keepWindow) Refresh();
         }
