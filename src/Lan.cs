@@ -311,7 +311,8 @@ namespace UnderlordsEras
 
     // ------------------------------------------------------------------ the host's lobby (launcher side)
     // TCP lines:  joiner -> host  HELLO name|eraF build|version|account|eras      READY
-    //             host -> joiner  WELCOME name|era|label  |  NO reason  |  LAUNCH  |  GO  |  BYE
+    //             host -> joiner  WELCOME name|era|label  |  NO reason  |  MEMBERS host|guest|...  |  LAUNCH  |  GO  |  BYE
+    // MEMBERS is sent to every guest whenever someone joins or leaves (older launchers ignore it).
     public class LanLobby : IDisposable
     {
         public class Guest { public TcpClient Tcp; public StreamWriter W; public string Name, Address, Build; public uint Account; public bool Ready; }
@@ -337,7 +338,16 @@ namespace UnderlordsEras
         }
 
         void Say(string s) { var h = Log; if (h != null) h(s); }
-        void Fire() { var h = Changed; if (h != null) h(); }
+        void Fire() { SendAll(MembersLine()); var h = Changed; if (h != null) h(); }
+
+        // Everyone in the lobby, host first: "MEMBERS host|guest|guest" (names have no '|', see Lan.Clean).
+        public List<string> Members()
+        {
+            var res = new List<string> { Lan.MyName };
+            lock (Guests) res.AddRange(Guests.Select(g => g.Name));
+            return res;
+        }
+        string MembersLine() { return "MEMBERS " + string.Join("|", Members().ToArray()); }
 
         void UdpLoop()
         {
@@ -399,8 +409,9 @@ namespace UnderlordsEras
                     if (p.Length > 3) uint.TryParse(p[3], out acct);
                     g = new Guest { Tcp = c, W = w, Name = Lan.Clean(p[0]), Build = build, Account = acct, Address = ((IPEndPoint)c.Client.RemoteEndPoint).Address.ToString() };
                     Guests.Add(g);
+                    // inside the lock, so no MEMBERS line (SendAll) can reach this guest before WELCOME
+                    w.WriteLine("WELCOME " + Lan.MyName + "|" + Era.Id + "|" + Lan.BuildLabel(Era));
                 }
-                w.WriteLine("WELCOME " + Lan.MyName + "|" + Era.Id + "|" + Lan.BuildLabel(Era));
                 Say(g.Name + " (" + g.Address + ") joined the lobby.");
                 Fire();
                 string line;
@@ -439,7 +450,8 @@ namespace UnderlordsEras
     public class LanWindow : Window
     {
         readonly MainWindow main;
-        readonly TextBlock state;
+        readonly TextBlock state, members;
+        List<string> joinedMembers;   // the lobby as the host last reported it (joining only)
         readonly TextBox log;
         readonly StackPanel hostPanel, joinPanel;
         readonly ListBox hostList;
@@ -478,6 +490,8 @@ namespace UnderlordsEras
             });
             state = new TextBlock { FontFamily = Look.Body, FontSize = 15, Foreground = Look.Text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) };
             head.Children.Add(state);
+            members = new TextBlock { FontFamily = Look.Body, FontSize = 14, Foreground = Look.Text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12), Visibility = Visibility.Collapsed };
+            head.Children.Add(members);
             var nameRow = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
             nameRow.Children.Add(new TextBlock { Text = "YOUR NAME IN THE MATCH", FontFamily = Look.Headline, FontSize = 16, Foreground = Look.Gold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
             nameBox = new TextBox
@@ -590,13 +604,35 @@ namespace UnderlordsEras
                 Enable(startButton, n > 0);
                 if (!busy) state.Text = "Not playing. Host a game or join one.";
                 else if (hosting && lobby != null && !lobby.Started)
-                {
-                    var names = new List<string>();
-                    lock (lobby.Guests) names = lobby.Guests.Select(g => g.Name).ToList();
-                    state.Text = "Hosting. Friends in the lobby: " + n + (n > 0 ? " (" + string.Join(", ", names.ToArray()) + ")" : "") +
-                                 ". Press START when everyone has joined (up to 7).";
-                }
+                    state.Text = "Hosting. Friends in the lobby: " + n + ". Press START when everyone has joined (up to 7).";
+                ShowMembers(hosting && lobby != null ? lobby.Members() : joining ? joinedMembers : null);
             }));
+        }
+
+        // "IN THE LOBBY (3/8): Host (host), Friend, Friend", for the host and every joiner.
+        void ShowMembers(List<string> names)
+        {
+            if (names == null || names.Count == 0) { members.Visibility = Visibility.Collapsed; return; }
+            var list = new List<string>(names);
+            list[0] += " (host)";
+            members.Text = "IN THE LOBBY (" + names.Count + "/8):  " + string.Join(",  ", list.ToArray());
+            members.Visibility = Visibility.Visible;
+        }
+
+        // A joiner's lobby line from the host; true if it was a MEMBERS update.
+        bool LobbyUpdate(string line)
+        {
+            if (!line.StartsWith("MEMBERS ")) return false;
+            var names = line.Substring(8).Split('|').Where(x => x.Length > 0).ToList();
+            var old = joinedMembers;
+            if (old != null)   // the first update is the lobby as it was when this PC joined: nothing to announce
+            {
+                foreach (var x in names.Skip(1).Where(x => !old.Contains(x))) Log(x + " joined the lobby.");
+                foreach (var x in old.Skip(1).Where(x => !names.Contains(x))) Log(x + " left the lobby.");
+            }
+            joinedMembers = names;
+            Refresh();
+            return true;
         }
 
         // ---------------------------------------------------------------- host
@@ -721,11 +757,11 @@ namespace UnderlordsEras
             IPAddress ip;
             if (!IPAddress.TryParse(addr, out ip)) { GameDialog.Ask(this, "Address", "Pick a game from the list, or type the host's address (like 192.168.1.20).", null, "OK"); return; }
             if (!CommonChecks()) return;
-            joining = true; Refresh();
+            joining = true; joinedMembers = null; Refresh();
             cts = new CancellationTokenSource();
             var ct = cts.Token;
             await Task.Run(() => JoinRun(addr, ct));
-            joining = false; Refresh();
+            joining = false; joinedMembers = null; Refresh();
         }
 
         void JoinRun(string host, CancellationToken ct)
@@ -766,7 +802,8 @@ namespace UnderlordsEras
 
                 string line;
                 while ((line = r.ReadLine()) != null && line != "LAUNCH")
-                    if (line == "BYE") { Log("The host stopped."); SetState("The host stopped LAN play."); return; }
+                    if (LobbyUpdate(line)) continue;
+                    else if (line == "BYE") { Log("The host stopped."); SetState("The host stopped LAN play."); return; }
                 if (line == null) { Log("Lost the host's lobby."); SetState("Lost contact with the host."); return; }
 
                 Log("The host pressed START. Starting Dota Underlords...");
@@ -792,7 +829,8 @@ namespace UnderlordsEras
                 Log("Your game is ready. Waiting for the host's match...");
                 SetState("Ready. Waiting for the host's match to start...");
                 while ((line = r.ReadLine()) != null && line != "GO")
-                    if (line == "BYE") { Log("The host stopped."); SetState("The host stopped LAN play."); return; }
+                    if (LobbyUpdate(line)) continue;
+                    else if (line == "BYE") { Log("The host stopped."); SetState("The host stopped LAN play."); return; }
                 if (line == null) { Log("Lost the host's lobby."); return; }
                 Log("Connecting to " + host + "...");
                 vcon.Send("dac_connect " + host);
