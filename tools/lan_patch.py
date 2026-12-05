@@ -26,7 +26,7 @@ and put back by `restore`.
 
 usage:
   lan_patch.py status  [--dll PATH]
-  lan_patch.py apply   [--dll PATH] [--seats N] [--host-name NAME] [--name ACCOUNT=NAME ...]
+  lan_patch.py apply   [--dll PATH] [--seats N] [--host-name NAME] [--name ACCOUNT=NAME ...] [--bots 1-4]
   lan_patch.py seats N [--dll PATH]
   lan_patch.py names   [--dll PATH] [--host-name NAME] [--name ACCOUNT=NAME ...]
   lan_patch.py restore [--dll PATH]
@@ -53,6 +53,7 @@ PROFILES = {
         players_count=0x3A8, players_array=0x3B0,
         player_is_human=0x1E8, player_account=0x2F8, player_name=0x350,
         size_of_image=0x1464000, status_hook=0x31C76F,
+        bot_difficulty_off=0xBE0,
         order_off_patches=[(0x1CB170, 'e7a21c00', '99b01c00'), (0x1CB174, '99a31c00', '99b01c00'), (0x1CB180, '64a91c00', '99b01c00')],
         cl_name_jump=0xE6D54, cl_name_jump_old='0f8497000000', cl_name_jump_new='e99800000090',
         cl_hide_pause=[(0x1531D3, 'eb11', 'eb0e'), (0x153211, '440fb6c0', '4531c090')],
@@ -67,6 +68,7 @@ PROFILES = {
         players_count=0x700, players_array=0x708,
         player_is_human=0x194, player_account=0x280, player_name=0x2D8,
         size_of_image=0x1077000, status_hook=0x1F970F,
+        bot_difficulty_off=0x8E8,
         order_off_patches=[(0x13295C, 'b4251300', '9e281300'), (0x132960, 'c4251300', '9e281300'), (0x13296C, '46271300', '9e281300')],
         msg_hook=0x1C61F5, msg_hook_bytes='837b10107506488b4318eb03498bc5',
         cl_name_jump=0xC4874, cl_name_jump_old='0f8491000000', cl_name_jump_new='e99200000090',
@@ -126,6 +128,7 @@ PROFILES = {
         players_count=0x610, players_array=0x618,
         player_is_human=0xA8, player_account=0x198, player_name=0x1F0,
         size_of_image=0x1018000, status_hook=0x1E2A1F,
+        bot_difficulty_off=0x7F0,
         order_off_patches=[(0x1222D0, 'd41f1200', '4c221200'), (0x1222D4, 'e41f1200', '4c221200'), (0x1222E0, '32211200', '4c221200')],
         msg_hook=0x1A9A15, msg_hook_bytes='837b10107506488b4318eb03498bc5',
         cl_name_jump=0xB71C4, cl_name_jump_old='743d', cl_name_jump_new='eb3d',
@@ -144,6 +147,7 @@ PROFILES = {
         players_count=0x398, players_array=0x3A0,
         player_is_human=0x18C, player_account=0x278, player_name=0x2D0,
         size_of_image=0x1090000, status_hook=0x1FBA9F,
+        bot_difficulty_off=0x590,
         order_off_patches=[(0x13514C, '664d1300', '8e501300'), (0x135150, '764d1300', '8e501300'), (0x13515C, '214f1300', '8e501300')],
         msg_hook=0x1C9AD5, msg_hook_bytes='837b10107506488b4318eb03498bc5',
         cl_name_jump=0xC7799, cl_name_jump_old='0f8493000000', cl_name_jump_new='e99400000090',
@@ -162,6 +166,7 @@ PROFILES = {
         players_count=0x3A8, players_array=0x3B0,
         player_is_human=0x1E8, player_account=0x2F8, player_name=0x350,
         size_of_image=0x114C000, status_hook=0x1E1B2F,
+        bot_difficulty_off=0xBE0,
         order_off_patches=[(0x10D190, '1fcd1000', 'cdd01000'), (0x10D194, '2fcd1000', 'cdd01000'), (0x10D1A0, 'd1ce1000', 'cdd01000')],
         msg_hook=0x1B3635, msg_hook_bytes='837b10107506488b4318eb0233c0',
         cl_name_jump=0xB5B4E, cl_name_jump_old='0f8497000000', cl_name_jump_new='e99800000090',
@@ -189,6 +194,10 @@ class Prof:
         self.cp_send_call = PROFILES[build].get('cp_send_call')
         self.send_state = PROFILES[build].get('send_state')
         self.pending = self.sec + 0x18         # dword: name table entry + 1 for the seat being created (cave F)
+        self.bot_level = self.sec + 0x1C       # dword: bot difficulty (0 none, 1 easy, 2 medium, 3 hard, 4 nightmare)
+        # Where the game rules keep the bot difficulty. A normal bot match gets it from the menu's party; a listen-server
+        # start has none (0), so the game finds no bot brains ("vecBots.Count() >= nFakePlayers") and its bots never play.
+        self.bot_difficulty_off = PROFILES[build].get('bot_difficulty_off')
         self.ips = self.sec + 0x80             # 8 entries x 8 bytes: IPv4 (network order), account
         self.conns = self.sec + 0xC0           # 8 entries x 8 bytes, filled while the game runs: connection handle, account
         # Old builds: where each received message's sender Steam ID is read (cave G), and its original bytes
@@ -200,7 +209,7 @@ class Prof:
 
 SEC_NAME = b'.lan\0\0\0\0'
 SEC_SIZE = 0x1000
-MAGIC = b'ULLAN10\0'               # SEC+0 (patch version; an older one is replaced on apply)
+MAGIC = b'ULLAN11\0'               # SEC+0 (patch version; an older one is replaced on apply)
 IP_COUNT = 8
 CONN_COUNT = 8
 NAME_ENTRY, NAME_COUNT, NAME_MAX = 64, 8, 59
@@ -288,9 +297,20 @@ def cave_a(P, at):
     return a.done()
 
 
+def bot_level(a, P):
+    """At the start of cave D (rcx = game rules): no bot difficulty yet -> the one stored in .lan."""
+    if not P.bot_difficulty_off:
+        return
+    a.rip('8b05', P.bot_level).raw('85c0').j8(0x74, 'nolevel')         # mov eax,[bot_level]; test eax,eax; jz .nolevel
+    a.raw('83b9' + u32(P.bot_difficulty_off) + '00').j8(0x7F, 'nolevel')  # cmp dword [rcx+off],0; jg .nolevel (unset = -1)
+    a.raw('8981' + u32(P.bot_difficulty_off))                          # mov [rcx+off],eax
+    a.label('nolevel')
+
+
 def cave_d(P, at):
-    """Host-seat CreatePlayer wrapper: name the seat from name table entry 0."""
+    """Host-seat CreatePlayer wrapper: name the seat from name table entry 0 (and set the bot difficulty)."""
     a = Asm(at)
+    bot_level(a, P)
     a.raw('53').raw('4883ec30').raw('488b442460').raw('4889442420')    # push rbx; sub; mov rax,[rsp+60]; mov [rsp+20],rax
     a.rel32('e8', P.create_player)
     a.raw('4889c3')                                                    # mov rbx,rax
@@ -379,6 +399,7 @@ def cave_a_r8(P, at):
 def cave_d_r8(P, at):
     """Era A host seat: reset the bot-seat count, create the seat, name it from entry 0."""
     a = Asm(at)
+    bot_level(a, P)
     a.raw('53').raw('4883ec20')                                        # push rbx; sub rsp,20
     a.rip('c705', P.counter, '00000000')                               # mov dword [counter],0
     a.rel32('e8', P.create_player)
@@ -710,14 +731,14 @@ def parse_names(items):
 
 
 # ------------------------------------------------------------------ commands
-def apply(path, seats, host_name, names, ips=()):
+def apply(path, seats, host_name, names, ips=(), bots=None):
     if not os.path.exists(path):
         sys.exit('not found: ' + path)
     build, patched = build_of(path)
     if patched:
         p = Pe(path)
         if build and p.get(Prof(build).sec, 8) == MAGIC:
-            set_values(path, seats, host_name, names, ips)
+            set_values(path, seats, host_name, names, ips, bots)
             net_apply(path, build)
             return
         restore(path)                       # an older version of this patch: start from the originals
@@ -765,6 +786,7 @@ def apply(path, seats, host_name, names, ips=()):
     cav = layout(P)
     p.put(P.sec, MAGIC)
     p.put(P.seats, struct.pack('<I', seats))
+    p.put(P.bot_level, struct.pack('<I', 2 if bots is None else bots))
     p.put(P.build_tag, build.encode('ascii').ljust(8, b'\0'))
     write_names(p, P, host_name, names)
     write_ips(p, P, ips)
@@ -799,7 +821,7 @@ def print_names(p, P):
         print('  %s: %s' % ('host' if i == 0 else 'account %d' % acct, name or '(no name)'))
 
 
-def set_values(path, seats, host_name, names, ips=()):
+def set_values(path, seats, host_name, names, ips=(), bots=None):
     build, patched = build_of(path)
     if not patched or not build:
         sys.exit('not patched: ' + path)
@@ -812,6 +834,8 @@ def set_values(path, seats, host_name, names, ips=()):
         write_names(p, P, host_name if host_name is not None else old[0][1], names if names else old[1:])
     if ips:
         write_ips(p, P, ips)
+    if bots is not None:
+        p.put(P.bot_level, struct.pack('<I', bots))
     p.save()
     print('build %s, seats for friends: %d' % (build, struct.unpack('<I', p.get(P.seats, 4))[0]))
     print_names(p, P)
@@ -895,6 +919,7 @@ if __name__ == '__main__':
     ap.add_argument('--host-name', default=None)
     ap.add_argument('--name', action='append', help='ACCOUNT=NAME (a friend\'s Steam account ID and name)')
     ap.add_argument('--ip', action='append', help='ACCOUNT=a.b.c.d (a friend\'s IPv4, for old builds)')
+    ap.add_argument('--bots', type=int, default=None, help='bot difficulty: 1 easy, 2 medium (default), 3 hard, 4 nightmare')
     a = ap.parse_args()
     path = a.dll or default_dll()
     if a.cmd == 'builds':
@@ -922,7 +947,7 @@ if __name__ == '__main__':
     elif a.cmd == 'status':
         status(path)
     elif a.cmd == 'apply':
-        apply(path, a.seats if a.seats is not None else (a.n or 0), a.host_name or '', parse_names(a.name), parse_ips(a.ip))
+        apply(path, a.seats if a.seats is not None else (a.n or 0), a.host_name or '', parse_names(a.name), parse_ips(a.ip), a.bots)
     elif a.cmd == 'seats':
         set_values(path, a.n or 0, None, None)
     elif a.cmd == 'names':
