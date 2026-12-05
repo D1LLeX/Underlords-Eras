@@ -439,18 +439,25 @@ def install(b, game, build_path):
             return problems
         restore(game)
         written = []
-        for root, _, fs in os.walk(tmp):
-            for f in fs:
-                s = os.path.join(root, f)
-                rel = os.path.relpath(s, tmp)
-                d = os.path.join(game, rel)
-                os.makedirs(os.path.dirname(d), exist_ok=True)
-                shutil.copyfile(s, d)
-                written.append(rel.replace(os.sep, '/'))
-    manifest = {'name': b.get('name'), 'author': b.get('author'), 'base': b['base'],
-                'build_file': os.path.abspath(build_path), 'build_sha256': sha(build_path), 'files': sorted(written)}
-    with open(os.path.join(game, 'game', 'dac_mods', MANIFEST), 'w', encoding='utf-8') as f:
-        json.dump(manifest, f, indent=1)
+        try:
+            for root, _, fs in os.walk(tmp):
+                for f in fs:
+                    s = os.path.join(root, f)
+                    rel = os.path.relpath(s, tmp)
+                    d = os.path.join(game, rel)
+                    os.makedirs(os.path.dirname(d), exist_ok=True)
+                    shutil.copyfile(s, d)
+                    written.append(rel.replace(os.sep, '/'))
+            manifest = {'name': b.get('name'), 'author': b.get('author'), 'base': b['base'],
+                        'build_file': os.path.abspath(build_path), 'build_sha256': sha(build_path), 'files': sorted(written)}
+            # dac_mods only exists when the build has loose files (restored hero models): create it for the manifest
+            mods = os.path.join(game, 'game', 'dac_mods')
+            os.makedirs(mods, exist_ok=True)
+            with open(os.path.join(mods, MANIFEST), 'w', encoding='utf-8') as f:
+                json.dump(manifest, f, indent=1)
+        except Exception:
+            restore(game)       # never leave a half-installed build that looks like the normal game
+            raise
     return problems
 
 
