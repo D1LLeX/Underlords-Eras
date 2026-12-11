@@ -367,7 +367,7 @@ namespace UnderlordsEras
 
     public static class Updater
     {
-        public const string CurrentVersion = "1.4.9";
+        public const string CurrentVersion = "1.4.10";
         public const string Repo = "D1LLeX/Underlords-Eras";     // public repo that holds the launcher releases
         public const string ZipName = "Underlords-Eras.zip";       // release asset name
 
@@ -945,7 +945,22 @@ namespace UnderlordsEras
             return ConfigPath;
         }
 
-        static string Quote(string s) { return "\"" + s.Replace("\"", "\\\"") + "\""; }
+        // One command-line argument, quoted the Windows way (CommandLineToArgvW rules): backslashes are literal
+        // except before a quote, where they are doubled, so a value ending in '\' (a LAN friend's name, a folder)
+        // can't run into the next argument.
+        static string Quote(string s)
+        {
+            var sb = new StringBuilder("\"");
+            int bs = 0;
+            foreach (var ch in s ?? "")
+            {
+                if (ch == '\\') { bs++; continue; }
+                if (ch == '"') { sb.Append('\\', bs * 2 + 1); sb.Append('"'); bs = 0; continue; }
+                sb.Append('\\', bs); bs = 0; sb.Append(ch);
+            }
+            sb.Append('\\', bs * 2);
+            return sb.Append('"').ToString();
+        }
 
         // Runs one of the tools with the bundled Python; every output line goes to onLine. Returns the exit code.
         public static int Run(string tool, string[] args, Action<string> onLine)

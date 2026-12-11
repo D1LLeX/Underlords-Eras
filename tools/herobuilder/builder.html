@@ -244,6 +244,7 @@ function newBuild(era) {
 }
 function fromFile(d) {
   const b = Object.assign(newBuild(CAT.eras[d.base] ? d.base : 'F'), d);
+  if (!CAT.eras[b.base]) b.base = 'F';   // the file's own base is copied over by Object.assign: keep only a real era
   b.items = Object.assign({ pool:null, edits:{} }, d.items || {});
   return b;
 }
@@ -779,7 +780,7 @@ function renderItems() {
     (!itemFilter.q || (itemName(k) + ' ' + k + ' ' + (CAT.items[k].type || '')).toLowerCase().includes(itemFilter.q.toLowerCase())))
     .sort((a, b) => (pool.has(b) - pool.has(a)) || ((tierOf(a) || 0) - (tierOf(b) || 0)) || itemName(a).localeCompare(itemName(b)));
   const list = order.items;
-  $('t-items').innerHTML = `<div class="card toolbar"><span>Item pool: <b>${B.items.pool ? 'your own' : 'as in era ' + B.base}</b> (${pool.size} items).</span>
+  $('t-items').innerHTML = `<div class="card toolbar"><span>Item pool: <b>${B.items.pool ? 'your own' : 'as in era ' + esc(B.base)}</b> (${pool.size} items).</span>
     <button id="iReset" ${B.items.pool ? '' : 'disabled'}>Go back to the era's pool</button>
     <span class="muted">Items from other eras are offered only when the starting era has their data (2019 items: eras A-D).</span></div>
     <div class="toolbar"><input id="iq" placeholder="Search items" aria-label="Search items" value="${esc(itemFilter.q)}">

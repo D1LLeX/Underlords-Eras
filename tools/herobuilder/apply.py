@@ -30,6 +30,10 @@ ASSETS_2019 = CFG['hero_assets']          # Sniper, Techies, Timbersaw and Tinke
 HERO_FILES = os.path.join(HERE, 'hero_files.json')
 MANIFEST = 'underlords-build-installed.json'
 KEY_RX = re.compile(r'^[a-z][a-z0-9_]{2,40}$')
+# tags allowed in a build's names and descriptions: the formatting the game's own text uses; any other (img, a, ...)
+# is dropped, so a build from a friend can't make the game load outside content
+TAG_RX = re.compile(r'<[^<>]*>')
+SAFE_TAG_RX = re.compile(r"</?(i|b|u|br)\s*/?>|<span class='[A-Za-z]+'>|</span>", re.I)
 GENERIC_CASTS = {'ACT_DOTA_CAST_ABILITY_%d' % i for i in range(1, 7)}
 
 
@@ -248,7 +252,10 @@ def build(b):
 
 # ------------------------------------------------------------------ files
 def set_kv_text(t, key, value, nl, anchor):
-    value = value.replace('"', "'")
+    # build files come from friends: keep their names and descriptions to plain text on one line. A quote or a
+    # trailing backslash would break the localization file, and the game shows some text as HTML (<img ...>).
+    value = value.replace('"', "'").replace('\\', '/').replace('\r', ' ').replace('\n', ' ')
+    value = TAG_RX.sub(lambda m: m.group(0) if SAFE_TAG_RX.fullmatch(m.group(0)) else '', value)
     rx = re.compile(r'("%s"\s+)"(?:[^"\\]|\\.)*"' % re.escape(key), re.I)
     if rx.search(t):
         return rx.sub(lambda m: m.group(1) + '"%s"' % value, t, count=1)

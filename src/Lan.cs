@@ -130,6 +130,21 @@ namespace UnderlordsEras
             set { Settings.Set("LanName", Clean(value)); }
         }
 
+        // One lobby line from the other side, at most max characters (null at the end of the stream): a line that
+        // never ends can't fill memory. The lobby is reachable by anyone on the network.
+        public static string ReadLineMax(StreamReader r, int max)
+        {
+            var sb = new StringBuilder();
+            int ch;
+            while ((ch = r.Read()) >= 0)
+            {
+                if (ch == '\n') return sb.ToString().TrimEnd('\r');
+                if (sb.Length >= max) throw new IOException("lobby line too long");
+                sb.Append((char)ch);
+            }
+            return sb.Length > 0 ? sb.ToString() : null;
+        }
+
         // Names travel in '|'-separated lines and go into the game (max 59 bytes there).
         public static string Clean(string s)
         {
@@ -383,11 +398,14 @@ namespace UnderlordsEras
                 var s = c.GetStream();
                 var r = new StreamReader(s, new UTF8Encoding(false));
                 var w = new StreamWriter(s, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
-                var hello = r.ReadLine();
+                c.ReceiveTimeout = 10000;                  // a connection that never says HELLO doesn't hold a thread
+                var hello = Lan.ReadLineMax(r, 1024);
+                c.ReceiveTimeout = 0;                      // joined guests may wait in the lobby as long as they like
                 if (hello == null || !hello.StartsWith("HELLO ")) { c.Close(); return; }
                 // HELLO name|era F build label|launcher version|Steam account|eras this PC can play (comma list)
                 var p = hello.Substring(6).Split('|');
-                var build = p.Length > 1 ? p[1] : "?";
+                p[0] = Lan.Clean(p[0]);
+                var build = p.Length > 1 ? Lan.Clean(p[1]) : "?";
                 var theirEras = p.Length > 4 ? p[4].Split(',') : new[] { "F" };
                 if (Started) { w.WriteLine("NO The match has already started."); c.Close(); return; }
                 if (!theirEras.Contains(Era.Id))
@@ -415,7 +433,7 @@ namespace UnderlordsEras
                 Say(g.Name + " (" + g.Address + ") joined the lobby.");
                 Fire();
                 string line;
-                while ((line = r.ReadLine()) != null)
+                while ((line = Lan.ReadLineMax(r, 256)) != null)
                 {
                     if (line == "READY") { g.Ready = true; Say(g.Name + "'s game is ready."); Fire(); }
                 }
@@ -779,7 +797,7 @@ namespace UnderlordsEras
                 var w = new StreamWriter(s, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
                 var mine = string.Join(",", Lan.AvailableEras().Select(x => x.Id).ToArray());
                 w.WriteLine("HELLO " + Lan.MyName + "|" + Lan.BuildLabel().Replace("|", "/") + "|" + Updater.CurrentVersion + "|" + Steam.ActiveAccount() + "|" + mine);
-                var reply = r.ReadLine();
+                var reply = Lan.ReadLineMax(r, 4096);
                 if (reply == null || !reply.StartsWith("WELCOME"))
                 {
                     var why = reply != null && reply.StartsWith("NO ") ? reply.Substring(3) : "The host didn't answer.";
@@ -801,7 +819,7 @@ namespace UnderlordsEras
                 ct.Register(() => { try { c.Close(); } catch { } });
 
                 string line;
-                while ((line = r.ReadLine()) != null && line != "LAUNCH")
+                while ((line = Lan.ReadLineMax(r, 4096)) != null && line != "LAUNCH")
                     if (LobbyUpdate(line)) continue;
                     else if (line == "BYE") { Log("The host stopped."); SetState("The host stopped LAN play."); return; }
                 if (line == null) { Log("Lost the host's lobby."); SetState("Lost contact with the host."); return; }
@@ -828,7 +846,7 @@ namespace UnderlordsEras
                 w.WriteLine("READY");
                 Log("Your game is ready. Waiting for the host's match...");
                 SetState("Ready. Waiting for the host's match to start...");
-                while ((line = r.ReadLine()) != null && line != "GO")
+                while ((line = Lan.ReadLineMax(r, 4096)) != null && line != "GO")
                     if (LobbyUpdate(line)) continue;
                     else if (line == "BYE") { Log("The host stopped."); SetState("The host stopped LAN play."); return; }
                 if (line == null) { Log("Lost the host's lobby."); return; }
