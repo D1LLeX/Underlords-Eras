@@ -57,6 +57,7 @@ tools\   The Underlords Mod tools: catalog.py (makes the editor's data from your
          lan_patch.py (LAN Play: prepares the host's game for a match and puts it back afterwards).
 "@
 Copy-Item (Join-Path $here 'Read me first.html') $dist -Force
+Copy-Item (Join-Path $here 'LICENSE') (Join-Path $dist 'LICENSE.txt') -Force   # MIT, the launcher and its tools
 # for the Steam-only way on PCs where Smart App Control blocks the launcher (see the guide)
 $sac = Join-Path $dist 'Smart App Control'
 New-Item -ItemType Directory -Force $sac | Out-Null

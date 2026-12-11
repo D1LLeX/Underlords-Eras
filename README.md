@@ -35,3 +35,7 @@ On Windows 11 PCs with **Smart App Control** on, the launcher is blocked, becaus
 `src\Launcher.cs` is a single-file WPF program for .NET Framework 4.8, compiled with the C# compiler that ships with Windows (`build.ps1`).
 
 Not affiliated with or endorsed by Valve. Dota Underlords is a trademark of Valve Corporation.
+
+## License
+
+MIT, see [LICENSE](LICENSE). Bundled third-party software keeps its own license (DepotDownloader: GPL-2.0; Python: PSF). Not affiliated with Valve; no game files are included.
